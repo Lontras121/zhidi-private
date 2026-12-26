@@ -34,5 +34,8 @@ cp -R Derived/Build/Products/Release-iphoneos/Zhidi.app Payload/
 test -x Payload/Zhidi.app/Zhidi
 test -x Payload/Zhidi.app/PlugIns/ZhidiShare.appex/ZhidiShare
 plutil -lint Payload/Zhidi.app/Info.plist Payload/Zhidi.app/PlugIns/ZhidiShare.appex/Info.plist
-ditto -c -k --keepParent Payload Zhidi-unsigned.ipa
+/usr/bin/zip -q -r -y Zhidi-unsigned.ipa Payload
+unzip -tq Zhidi-unsigned.ipa
+ls -lh Zhidi-unsigned.ipa
 shasum -a 256 Zhidi-unsigned.ipa
+

@@ -24,6 +24,7 @@ private struct MediaFile:Transferable {
 struct Dashboard:View {
     @ObservedObject var session:Session
     @State private var files=false
+    @State private var choosingFolder=false
     @State private var selected:[PhotosPickerItem]=[]
     @State private var preparing=false
     @Environment(\.scenePhase) var phase
@@ -40,8 +41,18 @@ struct Dashboard:View {
                     }
                     SendingView(session:session,preparing:preparing)
                     Divider()
-                    Text("收件箱").font(.title3.bold())
-                    Text("保持直递在前台以接收。收到的原文件也保存在「文件」的直递目录中。").font(.footnote).foregroundStyle(.secondary)
+                    HStack {
+                        Text("收件箱").font(.title3.bold())
+                        Spacer()
+                        Menu {
+                            Button("选择文件夹") { choosingFolder = true }
+                            Button("恢复直递默认目录") { session.setInbox(nil) }
+                        } label: { Label(session.inboxName,systemImage:"folder") }
+                        .fileImporter(isPresented:$choosingFolder,allowedContentTypes:[.folder]) { result in
+                            if case .success(let url) = result { session.setInbox(url) }
+                        }
+                    }
+                    Text("保持直递在前台以接收。点右侧文件夹可选择「下载」。更改后，在「文件」里查看新收件。").font(.footnote).foregroundStyle(.secondary)
                     ForEach(session.received.prefix(50),id:\.self){url in
                         ShareLink(item:url){
                             HStack{

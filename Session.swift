@@ -13,6 +13,15 @@ final class Session:ObservableObject {
     @Published var busy=false
     @Published var ready=false
     @Published var received:[URL]=[]
+    @Published var inboxName = "直递"
+    func setInbox(_ url:URL?) {
+        do {
+            try Storage.choose(url)
+            inboxName = url?.lastPathComponent ?? "直递"
+            errorText = nil
+            reloadFiles()
+        } catch { errorText = "无法保存到这个位置，请选择本机的下载文件夹。" }
+    }
     @Published var errorText:String?
     private var profile:Profile?
     private var ep:Endpoint?
@@ -34,7 +43,7 @@ final class Session:ObservableObject {
             }
             profile=p;peers=p.peers
             let ep=try await Endpoint.bind(options:EndpointOptions(preset:presetN0(),secretKey:p.identity,alpns:[Channel.alpn]))
-            self.ep=ep;ready=true;status="选择设备即可发送"
+            self.ep=ep;ready=true;errorText=nil;status="选择设备即可发送"
             if !extensionMode {
                 reloadFiles();listen()
                 loop=Task{[weak self] in
@@ -80,6 +89,11 @@ final class Session:ObservableObject {
         }
     }
     func reloadFiles(){
+        if UserDefaults.standard.data(forKey:Storage.inboxKey) != nil {
+            inboxName = (try? Storage.selected())?.lastPathComponent ?? "请重新选择"
+            received = []
+            return
+        }
         if let d=try? Storage.destination(),let fs=try? Storage.manager.contentsOfDirectory(at:d,includingPropertiesForKeys:[.contentModificationDateKey],options:.skipsHiddenFiles){
             received=fs.filter{!$0.hasDirectoryPath}.sorted{
                 ((try? $0.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >

@@ -18,6 +18,23 @@ enum Storage {
               s.rangeOfCharacter(from:CharacterSet(charactersIn:"/\\:*?\"<>|").union(.controlCharacters))==nil else{throw Problem("文件名过长或无效")}
         return s
     }
+    static let inboxKey = "receiving-folder"
+    static func choose(_ dir: URL?) throws {
+        guard let dir else { UserDefaults.standard.removeObject(forKey: inboxKey); return }
+        guard dir.startAccessingSecurityScopedResource() else { throw Problem("请选一个允许保存的文件夹") }
+        defer { dir.stopAccessingSecurityScopedResource() }
+        let data = try dir.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+        UserDefaults.standard.set(data, forKey: inboxKey)
+    }
+
+    static func selected() throws -> URL? {
+        guard let bookmark = UserDefaults.standard.data(forKey: inboxKey) else { return nil }
+        var stale = false
+        let url = try URL(resolvingBookmarkData: bookmark, options: .withoutUI, relativeTo: nil, bookmarkDataIsStale: &stale)
+        if stale { try choose(url) }
+        return url
+    }
+
     static func destination() throws -> URL{
         try manager.url(for:.documentDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
     }
@@ -69,7 +86,12 @@ enum Transfer {
     static func receive(_ ch:Channel,peer:Device,header:[String:Any],update:@escaping Meter) async throws -> URL {
         let name=try Storage.valid(header["name"] as? String ?? "")
         guard header["op"] as? String=="send",let n=(header["size"] as? NSNumber)?.int64Value,n>=0,n<(1<<52) else{throw Problem("不支持的文件大小")}
-        let folder=try Storage.destination()
+        let selected = try Storage.selected()
+        let folder = try selected ?? Storage.destination()
+        if let selected, !selected.startAccessingSecurityScopedResource() {
+            throw Problem("请重新选择接收文件夹")
+        }
+        defer { selected?.stopAccessingSecurityScopedResource() }
         let partDir=try Storage.manager.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
         let ident=Data(SHA256.hash(data:Data((peer.id+"|"+name+"|"+String(n)).utf8))).hex
         let part=partDir.appendingPathComponent(ident+".part")

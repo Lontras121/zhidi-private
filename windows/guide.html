@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>直递 · 安装与使用</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#1d1d20;font:16px/1.77 system-ui,"Microsoft YaHei UI",sans-serif}main{max-width:820px;padding:36px 28px 60px;margin:auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:24px;font-weight:bold;font-size:22px}
+header svg{background:#0875e9;border-radius:11px;width:42px;height:42px;padding:8px}
+.hero{background:#123c77;color:#fff;padding:29px 30px;border-radius:20px}.hero p{margin:8px 0 0;color:#e1efff}
+h1{font-size:clamp(22px,4vw,31px);line-height:1.35;margin:0}h2{font-size:20px;margin:25px 0 7px;color:#172341}ol{padding-left:1.4em;margin:7px 0}li{padding-left:4px;margin-bottom:10px}a{color:#0064cc;font-weight:600;text-decoration-thickness:1px;text-underline-offset:3px}
+section{padding:3px 0 14px;border-bottom:1px solid #dfe3ea}code{color:#005bbd;background:#e8f1ff;padding:3px 5px;border-radius:4px;word-break:break-word}p{margin:6px 0 10px}.note{font-size:14px;color:#60687b}strong{font-weight:650}details{margin-top:16px}summary{font-weight:bold;cursor:pointer}aside{margin:20px 0;background:#f7edda;color:#694616;padding:12px 18px;border-radius:12px}footer{font-size:13px;color:#657084;margin-top:24px}
+</style><main><header><svg viewBox="0 0 36 36"><path fill="#fff" d="M1 13 L35 0 L23 34 L16 21 L30 6 L13 18 Z M14 22 L18 27 L14 31 Z"/></svg>直递</header>
+<div class="hero"><h1>选中文件，按一次 F1</h1><p>配对后，资源管理器里选中的文件会直接发给常用电脑。收到的文件默认保存到系统“下载”文件夹。</p></div>
+<section><h2>两台 Windows 电脑互传</h2>
+<ol><li>另一台电脑登录有权限的 GitHub 账号，打开<a href="https://github.com/Lontras121/zhidi-private/releases/latest">最新版本</a>，下载 <code>Zhidi-Windows-x64.zip</code>。完整解压后双击 <strong>直递.exe</strong>。保留旁边的 runtime 文件夹。</li>
+<li>两台电脑都点「添加设备」。一台点「显示本机短码」，在另一台输入这 12 位字符，点「连接」。有效期 5 分钟。只给自己的设备看，配对后会自动记住。</li>
+<li>在文件资源管理器选中文件，按 <strong>F1</strong> 直接发送。只有一台配对电脑时自动选择它。多台电脑可在右上角「设置 → 接收设备」里指定常用目标。快捷键可以更改或关闭。也可以把文件拖到对应设备图标上，或用右键的「发送到」菜单。</li>
+<li>关掉窗口后会在托盘继续收件。希望另一台电脑开机后也随时可收，右键托盘里的纸飞机，勾选「登录时启动」。可在同一菜单取消或退出。</li></ol>
+<p class="note">选择设备时请核对名字。发送端直接读原文件。Windows 接收端按同名文件逐字节比较，相同内容只保留原件，内容不同另加序号。先前的文件不会被覆盖。重名设备会标注编号。</p></section>
+<section><h2>更新直递</h2><p>点击「设置 → 查看新版」打开私有下载页。从托盘退出旧版，将新版压缩包解压到原目录，确认替换后再启动。保留原目录可以继续使用原快捷方式。配对信息、快捷键设置和收件不在程序目录中。旧版安装包无需保留。</p></section>
+<section><h2>给 iPhone 15 和 iPad Air 7 安装直递</h2>
+<p>每台设备首次各做一次。需要 iOS 或 iPadOS 17.5 以上。把 <code>直递-iPhone与iPad.ipa</code> 留在电脑的系统“下载”文件夹。</p>
+<ol><li>解锁设备，用可传数据的 USB-C 线接上电脑，点<strong>信任</strong>，输入设备密码。按提示在 iTunes 里确认并登录自己的 Apple 账户。</li>
+<li>在 iTunes 点左上方的设备按钮 →「摘要」→「选项」→ 勾选<strong>通过 Wi-Fi 与此设备同步</strong> →「应用」。无须选择同步音乐、照片或恢复设备。</li>
+<li>在 Windows 右下角托盘点 AltServer 菱形图标 → <strong>Install AltStore</strong> → 选择刚连接的设备。仅在本机工具内输入自己的 Apple 账户，按提示完成验证。</li>
+<li>手机或平板打开「设置 → 通用 → VPN 与设备管理」，信任自己的开发者身份。系统要求时在「设置 → 隐私与安全性 → 开发者模式」开启并重启，开机后确认。</li>
+<li>让设备和电脑连接同一局域网。电脑端直递点<strong>安装到手机</strong>，用系统相机扫码，在 Safari 下载 <code>Zhidi.ipa</code>。这个码只用于取安装包，10 分钟后或关窗后失效。</li>
+<li>在设备上打开 AltStore Classic → <strong>My Apps → ＋</strong> → 选刚下载的 Zhidi.ipa。出现扩展选择时选 <strong>Keep App Extensions</strong>，保留 ZhidiShare 才能从微信和相册里直接分享。</li>
+<li>首次打开直递允许本地网络和相机。电脑点「添加设备」，在手机或平板的直递中扫描<strong>配对二维码</strong>。换下一台设备时重新生成配对码。</li></ol>
+<aside><strong>让签名按时刷新</strong><br>在 AltStore 的 Settings 打开 Background Refresh，允许本地网络，并在系统「设置 → 通用 → 后台 App 刷新」允许 AltStore。首次在 My Apps 点 Refresh All，检查直递和 AltStore 是否都显示 7 天。苹果后台调度不保证每次成功。每周内让设备有机会通过同一 Wi-Fi 或 USB 连接开着 AltServer 的清醒电脑。长时间出门前可主动刷新一次。过期后可以先用原账号重新安装 AltStore，避免先删应用。</aside>
+<p class="note">签名刷新需要联系 AltServer。直递传文件可以跨网络，两者条件不同。自动刷新由 AltStore 管理，直接从 AltServer 选择 Sideload .ipa 不会完成上述设置。</p></section>
+<section><h2>在微信、相册和其他应用里发文件</h2>
+<p><strong>手机或平板发给电脑</strong>　微信打开已下载的文件 → 右上角「…」→「用其他应用打开」→ 直递 → 电脑名称。相册和“文件”使用系统分享键。传大文件请保持分享页打开，直到对方确认。</p>
+<p><strong>电脑发给手机或平板</strong>　先让苹果端的直递保持前台。电脑选文件再点对应设备。苹果端收件箱可选有访问权限的目录。</p></section>
+<details><summary>分享列表没有直递，或看不到电脑</summary><p>在系统分享栏的「更多」找直递，确认安装时保留了分享扩展。如果直递主程序已配对但分享页设备为空，可能是个人签名隔离了两处的存储。电脑重新生成配对码，用手机拍下二维码，在分享页点「添加 → 从照片识别电脑上的配对码」。配对后即可移除临时照片。</p></details>
+<details><summary>收件或下载不成功</summary><p>双方要同时在线。请检查电脑没有睡眠、直递没有完全退出。扫码取包需要设备在同一局域网，访客 Wi-Fi 或校园网的客户端隔离可能阻挡访问。文件传输优先直连。两台新版 Windows 电脑之间还可通过 WebRTC 尝试建立直连，受限时会尝试公共加密转发，速度取决于两端网络和转发服务。传输中断后，重新发同一个文件可尝试续传。</p></details>
+<details><summary>设备管理与存储</summary><p>右键设备可以取消配对。配对信息保存在当前 Windows 用户的本地配置中，不随压缩包分发。电脑仅对配对设备自动收件。苹果分享时系统可能需要临时副本，未完成的收件会保留续传文件。没有个人云盘离线代收。短码交换、连接协商和跨网转发可能使用公共服务。WebRTC 使用 STUN 获取公网候选地址。服务方可以看到网络地址与连接时间，中继还可见流量大小。</p></details>
+<footer><a href="https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows">AltStore 安装</a>　·　<a href="https://faq.altstore.io/altstore-classic/your-altstore">后台刷新</a>　·　<a href="https://support.apple.com/zh-cn/guide/itunes/itns3751d862/windows">Apple Wi-Fi 同步</a></footer></main></html>

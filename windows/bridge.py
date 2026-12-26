@@ -1,0 +1,177 @@
+"""Optional HTTPS transport. All payloads (including names and sizes) use AES-256-GCM.
+Public Piping Server routes opaque bytes between simultaneous GET/POST requests.
+No account. No private device secret appears in a URL.
+"""
+
+import asyncio
+import hmac
+import http.client
+import os
+import secrets
+import threading
+import time
+import urllib.parse
+
+from Cryptodome.Cipher import AES
+
+RELAY = "https://ppng.io/zd-"
+PAGE = 2 * 1024 * 1024
+MAX_PAGE = PAGE + 524288
+
+
+def topic(key, label):
+    return RELAY + hmac.digest(key, label.encode(), "sha256").hex()
+
+
+def seal(key, label, data):
+    nonce = secrets.token_bytes(12)
+    g = AES.new(key, AES.MODE_GCM, nonce=nonce)
+    g.update(label.encode())
+    payload, tag = g.encrypt_and_digest(data)
+    return nonce + payload + tag
+
+
+def unseal(key, label, data):
+    if len(data) < 28:
+        raise ValueError("packet")
+    g = AES.new(key, AES.MODE_GCM, nonce=data[:12])
+    g.update(label.encode())
+    return g.decrypt_and_verify(data[12:-16], data[-16:])
+
+
+def exchange(url, data, timeout):
+    end = time.monotonic() + timeout
+    parts = urllib.parse.urlsplit(url)
+    for trial in range(5):
+        cn = http.client.HTTPSConnection(parts.hostname, timeout=min(6, max(1, end - time.monotonic())))
+        try:
+            cn.connect()
+            cn.sock.settimeout(max(1, end - time.monotonic()))
+            cn.request(
+                "GET" if data is None else "POST",
+                parts.path,
+                body=data,
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "Cache-Control": "no-store",
+                    "Connection": "close",
+                },
+            )
+            resp = cn.getresponse()
+            if resp.status != 200:
+                raise ConnectionError("relay " + str(resp.status))
+            body = resp.read(MAX_PAGE + 1)
+            if len(body) > MAX_PAGE:
+                raise ValueError("oversize")
+            return body
+        except (OSError, http.client.HTTPException):
+            if trial == 4 or end - time.monotonic() < 1:
+                raise
+            time.sleep(0.25 + trial * 0.35)
+        finally:
+            cn.close()
+
+
+async def task(url, body=None, timeout=50):
+    # Idle rendezvous GETs must never delay app exit.
+    loop = asyncio.get_running_loop()
+    f = loop.create_future()
+
+    def done(out):
+        if f.done():
+            return
+        if isinstance(out, Exception):
+            f.set_exception(out)
+        else:
+            f.set_result(out)
+
+    def worker():
+        try:
+            v = exchange(url, body, timeout)
+        except Exception as e:
+            v = e
+        try:
+            loop.call_soon_threadsafe(done, v)
+        except RuntimeError:
+            pass
+
+    threading.Thread(target=worker, daemon=True).start()
+    return await asyncio.wait_for(f, timeout + 2)
+
+
+class Pipe:
+    via_https = True
+
+    def __init__(self, key, dest, sid=None, first=b""):
+        self.key = key
+        self.dest = dest
+        self.server = sid is not None
+        self.sid = sid or os.urandom(16)
+        self.out = bytearray()
+        self.data = bytearray(first)
+        self.tx = 0 if self.server else -1
+        self.rx = 0
+
+    @staticmethod
+    async def listen(key, dest):
+        address = "in/" + dest
+        raw = await task(topic(key, address), timeout=105)
+        data = unseal(key, address, raw)
+        if not 20 <= len(data) <= 17000:
+            raise ValueError("bad header")
+        return Pipe(key, dest, data[:16], data[16:])
+
+    async def write_all(self, data):
+        self.out.extend(data)
+        if len(self.out) >= PAGE:
+            await self.flush()
+
+    async def flush(self):
+        if not self.out:
+            return
+        if self.tx == -1:
+            address = "in/" + self.dest
+            plain = self.sid + bytes(self.out)
+        else:
+            address = self.sid.hex() + ("/b/" if self.server else "/a/") + str(self.tx)
+            plain = bytes(self.out)
+        self.out.clear()
+        self.tx += 1
+        await task(topic(self.key, address), seal(self.key, address, plain), 18 if self.tx == 0 else 55)
+
+    async def finish(self):
+        await self.flush()
+
+    async def fill(self):
+        await self.flush()
+        if self.data:
+            return
+        address = self.sid.hex() + ("/a/" if self.server else "/b/") + str(self.rx)
+        self.rx += 1
+        self.data.extend(unseal(self.key, address, await task(topic(self.key, address), timeout=58)))
+        if not self.data:
+            raise ConnectionError("closed")
+
+    async def read(self, n):
+        await self.fill()
+        chunk = bytes(self.data[:n])
+        del self.data[:n]
+        return chunk
+
+    async def read_exact(self, n):
+        b = bytearray()
+        while len(b) < n:
+            b.extend(await self.read(n - len(b)))
+        return bytes(b)
+
+    def send(self):
+        return self
+
+    def recv(self):
+        return self
+
+    async def open_bi(self):
+        return self
+
+    def close(self, *args):
+        pass

@@ -38,4 +38,4 @@ plutil -lint Payload/Zhidi.app/Info.plist Payload/Zhidi.app/PlugIns/ZhidiShare.a
 unzip -tq Zhidi-unsigned.ipa
 ls -lh Zhidi-unsigned.ipa
 shasum -a 256 Zhidi-unsigned.ipa
-
+if [ -f Verify.sh ] && [ -f SimulatorCheck.swift ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then bash Verify.sh; fi

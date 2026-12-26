@@ -4,68 +4,9 @@ import PhotosUI
 import UniformTypeIdentifiers
 import CoreImage
 
-enum Pickup {
-    static func temp(_ name:String) throws -> URL {
-        let folder=FileManager.default.temporaryDirectory.appendingPathComponent("zhidi-"+UUID().uuidString,isDirectory:true)
-        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-        return folder.appendingPathComponent(try Storage.valid(name))
-    }
-    static func stage(_ original:URL, suggested:String?=nil) throws -> Entry {
-        let access=original.startAccessingSecurityScopedResource()
-        defer{if access{original.stopAccessingSecurityScopedResource()}}
-        guard original.isFileURL,(try original.resourceValues(forKeys:[.isRegularFileKey])).isRegularFile==true else{throw Problem("没有收到本地文件。请在微信中先等文件下载完成。")}
-        var name=original.lastPathComponent
-        if let s=suggested,!s.isEmpty, !s.contains("/"),!s.contains("\\") {
-            if s.lowercased().hasSuffix("."+original.pathExtension.lowercased()) || original.pathExtension.isEmpty {name=s}
-            else if (s as NSString).pathExtension.isEmpty{name=s+"."+original.pathExtension}
-        }
-        let target=try temp(name)
-        try FileManager.default.copyItem(at:original,to:target)
-        return Entry(url:target,name:name,temp:true)
-    }
-    static func clean() {
-        let temp=FileManager.default.temporaryDirectory
-        let dirs=(try? FileManager.default.contentsOfDirectory(at:temp,includingPropertiesForKeys:[.creationDateKey])) ?? []
-        for dir in dirs where dir.lastPathComponent.hasPrefix("zhidi-") {
-            guard UUID(uuidString:String(dir.lastPathComponent.dropFirst(6))) != nil,let date=try? dir.resourceValues(forKeys:[.creationDateKey]).creationDate,date.timeIntervalSinceNow < -86400 else{continue}
-            try? FileManager.default.removeItem(at:dir)
-        }
-    }
-    static func fromProvider(_ provider:NSItemProvider) async throws -> Entry {
-        let name=provider.suggestedName
-        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier){
-            do{
-                return try await withCheckedThrowingContinuation { (cont:CheckedContinuation<Entry,Error>) in
-                    provider.loadItem(forTypeIdentifier:UTType.fileURL.identifier,options:nil){value,error in
-                        do{
-                            var url=value as? URL
-                            if let data=value as? Data {url=URL(dataRepresentation:data,relativeTo:nil)}
-                            if let text=value as? String {url=URL(string:text)}
-                            guard let url,url.isFileURL else{throw Problem("文件链接不可用")}
-                            cont.resume(returning:try stage(url,suggested:name))
-                        }catch{cont.resume(throwing:error)}
-                    }
-                }
-            }catch{}
-        }
-        var types=provider.registeredTypeIdentifiers.filter{$0 != UTType.fileURL.identifier && $0 != UTType.url.identifier}
-        if provider.hasItemConformingToTypeIdentifier(UTType.data.identifier){types.append(UTType.data.identifier)}
-        for type in types {
-            do{
-                return try await withCheckedThrowingContinuation { (cont:CheckedContinuation<Entry,Error>) in
-                    provider.loadFileRepresentation(forTypeIdentifier:type){url,error in
-                        do{
-                            guard let url else{throw Problem("分享来源未提供文件")}
-                            // NSItemProvider may remove its URL immediately after this callback returns.
-                            cont.resume(returning:try stage(url,suggested:name))
-                        }catch{cont.resume(throwing:error)}
-                    }
-                }
-            }catch{}
-        }
-        throw Problem("微信或分享来源没有交付可读取的文件。请等下载完成后再试。")
-    }
-}
+#if !SHARE_EXTENSION
+import CodeScanner
+#endif
 
 extension Color {
     static let pine=Color(red:0.055,green:0.387,blue:0.331)
@@ -83,7 +24,12 @@ struct PairPanel:View {
                 Section{
                     if camera {
                         #if !SHARE_EXTENSION
-                        Scanner{ value in code=value;submit() }.frame(height:208).clipShape(RoundedRectangle(cornerRadius:14))
+                        CodeScannerView(codeTypes: [.qr], scanMode: .continuous, scanInterval: 3) { result in
+                            if case .success(let hit) = result, hit.string.hasPrefix("zhidi:1:") {
+                                code = hit.string
+                                submit()
+                            }
+                        }.frame(height:208).clipShape(RoundedRectangle(cornerRadius:14))
                         #endif
                     }
                     PhotosPicker(selection:$image,matching:.images){
@@ -134,6 +80,7 @@ struct SendingView:View {
                 }.foregroundStyle(.black.opacity(0.78)).padding().background(Color.mist,in:RoundedRectangle(cornerRadius:16))
             }
             if preparing{ProgressView("正在读取分享的文件…")}
+            if !session.ready && session.errorText != nil {Button("重新连接"){Task{await session.start()}}}
             if session.busy || session.progress>0 {ProgressView(value:session.progress).tint(.pine)}
             if let e=session.errorText{Text(e).font(.callout).foregroundStyle(.red)}
             else{Text(session.status).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)}
@@ -168,4 +115,3 @@ struct SendingView:View {
         }.sheet(isPresented:$showPair){PairPanel(session:session,camera:!session.extensionMode)}
     }
 }
-

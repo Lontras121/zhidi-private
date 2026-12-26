@@ -14,7 +14,7 @@ enum SimulatorCheck {
     }
     static func run(_ session:Session) async {
         do{
-            guard session.ready else{throw Problem("session failed")}
+            guard session.ready else{throw Problem(session.errorText ?? "session failed")}
             report("starting")
             let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)

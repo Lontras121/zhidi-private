@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import AVFoundation
 import UniformTypeIdentifiers
 import PhotosUI
 import CoreTransferable
@@ -87,45 +86,3 @@ struct Dashboard:View {
         }
     }
 }
-
-struct Scanner:UIViewControllerRepresentable{
-    let scan:(String)->Void
-    func makeUIViewController(context:Context)->Camera{Camera(scan:scan)}
-    func updateUIViewController(_ uiViewController:Camera,context:Context){}
-    static func dismantleUIViewController(_ controller:Camera,coordinator:()){controller.stop()}
-}
-final class Camera:UIViewController,AVCaptureMetadataOutputObjectsDelegate{
-    let capture=AVCaptureSession()
-    var preview:AVCaptureVideoPreviewLayer?
-    var previous=""
-    var scanned:Date = .distantPast
-    let scan:(String)->Void
-    let work=DispatchQueue(label:"zhidi.camera")
-    init(scan:@escaping(String)->Void){self.scan=scan;super.init(nibName:nil,bundle:nil)}
-    required init?(coder:NSCoder){return nil}
-    override func viewDidLoad(){
-        super.viewDidLoad()
-        let note=UILabel();note.text="请允许相机权限，或从照片识别配对码";note.textAlignment = .center;note.font = .preferredFont(forTextStyle:.footnote);note.frame=view.bounds;note.autoresizingMask=[.flexibleWidth,.flexibleHeight];view.addSubview(note)
-        Task{
-            guard await AVCaptureDevice.requestAccess(for:.video),let device=AVCaptureDevice.default(for:.video),let input=try? AVCaptureDeviceInput(device:device) else{return}
-            let output=AVCaptureMetadataOutput()
-            guard capture.canAddInput(input) else{return}
-            capture.addInput(input)
-            guard capture.canAddOutput(output) else{return}
-            capture.addOutput(output);output.setMetadataObjectsDelegate(self,queue:.main)
-            guard output.availableMetadataObjectTypes.contains(.qr) else{return}
-            output.metadataObjectTypes=[.qr]
-            let p=AVCaptureVideoPreviewLayer(session:capture);preview=p;p.videoGravity = .resizeAspectFill;p.frame=view.bounds;view.layer.addSublayer(p)
-            let session=capture
-            work.async{session.startRunning()}
-        }
-    }
-    func stop(){let session=capture;work.async{session.stopRunning()}}
-    override func viewDidLayoutSubviews(){super.viewDidLayoutSubviews();preview?.frame=view.bounds}
-    func metadataOutput(_ output:AVCaptureMetadataOutput,didOutput metadataObjects:[AVMetadataObject],from connection:AVCaptureConnection){
-        if let value=(metadataObjects.first as? AVMetadataMachineReadableCodeObject)?.stringValue,value.hasPrefix("zhidi:1:"),value != previous || Date().timeIntervalSince(scanned)>10{
-            previous=value;scanned=Date();scan(value)
-        }
-    }
-}
-

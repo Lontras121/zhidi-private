@@ -177,6 +177,7 @@ def peerinfo(o):
     return {
         "id": o["id"], "name": label(o.get("name", "设备")),
         "ips": ips, "relay": relay, "rtc": o.get("rtc") is True,
+        "platform": o.get("platform") if o.get("platform") in ("android", "ios", "ipad") else "",
     }
 
 

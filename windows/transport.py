@@ -17,6 +17,7 @@ from pathlib import Path
 import iroh
 import invite
 import install
+import people
 from bridge import Pipe
 from webpeer import Channel
 from protocol import (
@@ -58,17 +59,22 @@ class Node:
         self.installer = None
         self.has_package = (downloads_folder() / install.NAME).is_file()
         self.ticket = ""
+        self.friend_invite = False
+        self.reviewing = False
+        self.account = None
+        self.requests = people.Requests(emit)
         self.valid = 0
         self.name = name or socket.gethostname()
         self.peers = {}
         if self.settings.exists():
             d = json.loads(self.settings.read_text(encoding="utf8"))
+            self.account = people.Account.load(d.get("account"))
             self.secret = protect(un64(d["key"]), True)
             self.name = label(d["name"])
             self.dest = Path(d["dest"])
             self.port = port or d.get("port", 0)
             self.peers = {
-                p["id"]: dict(peerinfo(p), key=protect(un64(p["protected"]), True).decode())
+                p["id"]: dict(peerinfo(p), contact=p.get("contact"), key=protect(un64(p["protected"]), True).decode())
                 for p in d["peers"]
             }
         else:
@@ -82,9 +88,10 @@ class Node:
                     "name": self.name,
                     "dest": str(self.dest),
                     "key": b64(protect(self.secret)),
+                    "account": self.account.stored() if self.account else None,
                     "port": self.port,
                     "peers": [
-                        dict(peerinfo(p), protected=b64(protect(p["key"].encode())))
+                        dict(peerinfo(p), contact=p.get("contact"), protected=b64(protect(p["key"].encode())))
                         for p in self.peers.values()
                     ],
                 }
@@ -100,7 +107,14 @@ class Node:
                 "folder": str(self.dest),
                 "hasPackage": self.has_package,
                 "online": bool(self.ep.addr().relay_url()),
-                "peers": [{"id": k, "name": v["name"], "pc": v.get("rtc", False)} for k, v in self.peers.items()],
+                "account": self.account.name if self.account else "",
+                "accountId": self.account.id if self.account else "",
+                "peers": [
+                    {"id": k, "name": (v.get("contact") or v)["name"], "device": v["name"],
+                     "platform": v.get("platform", ""), "pc": v.get("rtc", False),
+                     "contact": (v.get("contact") or {}).get("id", "")}
+                    for k, v in self.peers.items()
+                ],
             }
         )
 
@@ -164,12 +178,22 @@ class Node:
         if old:
             old.cancel()
 
-    def invite(self):
+    def invite(self, friend=False):
+        if friend and not self.account:
+            raise TransferError("请先创建或恢复账号")
+        self.friend_invite = friend
         self.stop_code()
         self.ticket = secrets.token_urlsafe(32)
         self.valid = time.monotonic() + 300
         self.start_listener("_invite", un64(self.ticket), True)
-        return PREFIX + b64(txt(dict(self.identity(), token=self.ticket)))
+        return self.invitation()
+
+    def invitation(self):
+        data = dict(self.identity(), token=self.ticket)
+        if self.friend_invite:
+            data["profile"] = self.account.card("invite", self.ticket, self.id, self.id)
+            return people.FRIEND + b64(txt(data))
+        return PREFIX + b64(txt(data))
 
     def start_listener(self, pid, key, pairing=False):
         if self.local:
@@ -214,9 +238,31 @@ class Node:
         other = peerinfo(msg["peer"])
         if other["id"] == self.id or (expected and other["id"] != expected):
             raise TransferError("设备身份不符")
+        response = {"peer": self.identity()}
+        if self.friend_invite != ("profile" in msg) or self.reviewing:
+            raise TransferError("请使用对应的设备码或亲友邀请码")
+        if self.friend_invite:
+            card = people.verify(msg["profile"], "join", token, self.id, other["id"])
+            self.check_contact(other["id"], card)
+            self.reviewing = True
+            try:
+                await self.requests.approve(card)
+            finally:
+                self.reviewing = False
+            if self.ticket != token or time.monotonic() > self.valid:
+                raise TransferError("邀请已关闭")
+            other["contact"] = card
+            response["profile"] = self.account.card("invite", token, self.id, self.id)
         self.remember(other, token, True)
-        await write_msg(send, {"peer": self.identity()})
-        self.emit({"evt": "paired", "name": other["name"]})
+        await write_msg(send, response)
+        self.emit({"evt": "paired", "name": (other.get("contact") or other)["name"]})
+
+    def check_contact(self, device, card):
+        if not self.account or card["id"] == self.account.id:
+            raise TransferError("自己的账号请通过「添加设备」连接")
+        old = self.peers.get(device)
+        if old and (old.get("contact") or {}).get("id") != card["id"]:
+            raise TransferError("此设备已有其他配对，请先移除原配对")
 
     async def accept_pipe(self, pipe, peer_id, pairing):
         try:
@@ -263,6 +309,10 @@ class Node:
             link.close()
 
     def remember(self, other, token, host):
+        old = self.peers.get(other["id"])
+        if old and bool(old.get("contact")) != bool(other.get("contact")):
+            raise TransferError("请先移除原配对，再更改关系")
+        other.setdefault("contact", None)
         key = un64(token)
         if len(key) != 32:
             raise TransferError("配对码不完整")
@@ -309,26 +359,40 @@ class Node:
         self.emit(dict(evt="route", detail="正在连接加密转发服务"))
         return Pipe(key, p["id"])
 
-    async def pair(self, code):
-        if not code.startswith(PREFIX) or len(code) > 4096:
-            raise TransferError("请粘贴另一台电脑的直递配对码")
-        d = json.loads(un64(code[len(PREFIX) :]))
+    async def pair(self, code, friend=False):
+        prefix = people.FRIEND if friend else PREFIX
+        if not code.startswith(prefix) or len(code) > 4096:
+            raise TransferError("请使用亲友邀请码" if friend else "请使用自己设备的配对码")
+        d = json.loads(un64(code[len(prefix) :]))
         peer = peerinfo(d)
         if peer["id"] == self.id:
             raise TransferError("这是本机的配对码")
         peer["key"] = d["token"]
         if len(un64(peer["key"])) != 32:
             raise TransferError("请更新配对二维码")
+        request = {"op": "pair", "token": d["token"], "peer": self.identity()}
+        if friend:
+            card = people.verify(d["profile"], "invite", d["token"], peer["id"], peer["id"])
+            self.check_contact(peer["id"], card)
+            request["profile"] = self.account.card("join", d["token"], peer["id"], self.id)
+        if not friend and self.peers.get(peer["id"], {}).get("contact"):
+            raise TransferError("请先移除亲友配对")
         c = await self.connect(peer)
         try:
             b = await c.open_bi()
-            await write_msg(b.send(), {"op": "pair", "token": d["token"], "peer": self.identity()})
+            await write_msg(b.send(), request)
             await b.send().finish()
-            other = peerinfo((await read_msg(b.recv()))["peer"])
+            response = await read_msg(b.recv())
+            other = peerinfo(response["peer"])
+            if friend:
+                confirmed = people.verify(response["profile"], "invite", d["token"], peer["id"], peer["id"])
+                if card != confirmed:
+                    raise TransferError("亲友身份不匹配")
+                other["contact"] = card
             if other["id"] != peer["id"]:
                 raise TransferError("设备身份不匹配")
             self.remember(other, d["token"], False)
-            self.emit({"evt": "paired", "name": other["name"]})
+            self.emit({"evt": "paired", "name": (other.get("contact") or other)["name"]})
         finally:
             c.close(0, b"bye")
 
@@ -414,6 +478,11 @@ class Node:
         size = msg["size"]
         if type(size) != int or not 0 <= size < 2**52:
             raise TransferError("文件大小不正确")
+        peer = self.peers[rid]
+        if peer.get("contact"):
+            await self.requests.approve(peer["contact"], name, size)
+            if self.peers.get(rid) is not peer:
+                raise TransferError("已移除此联系人")
         folder = self.dest
         folder.mkdir(exist_ok=True, parents=True)
         ident = hashlib.sha256((rid + "|" + name + "|" + str(size)).encode()).hexdigest()
@@ -563,14 +632,24 @@ class Node:
                         return
                     except Exception as e:
                         self.emit(dict(evt="installer", detail=public_error(e)))
+            elif op == "account":
+                if self.account:
+                    raise TransferError("当前设备已经有账号")
+                self.account = people.Account.create(msg["name"], msg.get("recovery", "").strip())
+                self.persist()
+                self.state()
+            elif op == "recovery" and self.account:
+                self.emit(dict(evt="recovery", value=self.account.recovery()))
+            elif op == "decide":
+                self.requests.decide(msg["request"], msg["accept"])
             elif op == "invite":
-                code = self.invite()
+                code = self.invite(msg.get("friend") is True)
                 self.emit(dict(evt="invite", code=code, qr=qr(code)))
             elif op == "code":
                 if not self.ticket or time.monotonic() >= self.valid:
                     raise TransferError("请刷新配对码")
                 self.stop_code()
-                ticket = PREFIX + b64(txt(dict(self.identity(), token=self.ticket)))
+                ticket = self.invitation()
                 code = invite.create_code()
                 self.listeners["_code"] = self.track(invite.offer(code, ticket, self.valid, self.identity()["ips"]))
                 self.emit(dict(evt="code", code=code))
@@ -582,7 +661,9 @@ class Node:
                     wait.cancel()
             elif op == "pair":
                 code = msg["code"].strip()
-                await self.pair(code if code.startswith(PREFIX) else await invite.fetch(code))
+                if not code.startswith((PREFIX, people.FRIEND)):
+                    code = await invite.fetch(code)
+                await self.pair(code, msg.get("friend") is True)
             elif op == "forget":
                 self.peers.pop(msg["id"], None)
                 old = self.listeners.pop(msg["id"], None)

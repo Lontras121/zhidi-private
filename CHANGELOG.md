@@ -1,5 +1,12 @@
 # 更新记录
 
+## v1.2.0 · Android 客户端开发版
+
+- 增加 Kotlin + Jetpack Compose Android 客户端目录和 Android Sharesheet 入口。
+- 支持 Android 10+ 的 MediaStore Downloads 收件、Android Keystore 身份和前台发送服务。
+- 账号与亲友邀请码协议已和 Windows 互操作测试。
+- APK 仍是 GitHub Actions 的开发构建，尚未完成物理 Android 设备矩阵。
+
 ## v1.1.0 · Windows 快速发送
 
 - 在文件资源管理器中选中文件按 F1 直接发送。仅有一台配对电脑时自动选中它。多台电脑可在设置里指定目标设备。

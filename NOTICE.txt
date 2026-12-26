@@ -242,3 +242,9 @@ MIT. See runtime/datachannel-0.5.0.dist-info/licenses/LICENSE.
 Statically linked dependencies include libdatachannel, libjuice, OpenSSL, plog and usrsctp.
 The licenses and source references are in runtime/datachannel-0.5.0.dist-info/licenses/licenses/.
 Wheel and corresponding source: https://pypi.org/project/datachannel/0.5.0/#files
+
+
+iroh-android 2.0.0 and iroh 2.0.0 — https://github.com/n0-computer/iroh-ffi
+MIT and Apache-2.0 terms are included by the upstream project.
+Android dependencies are resolved from Maven Central by the Android build.
+JourneyApps ZXing Android Embedded is used for QR scanning.

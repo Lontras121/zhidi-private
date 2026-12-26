@@ -29,3 +29,13 @@ devices.json
 devices.tmp
 *.part
 quick-send.json
+
+# Android generated files
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks

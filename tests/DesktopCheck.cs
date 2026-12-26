@@ -39,6 +39,7 @@ public partial class MainWindow {
             var sendFolder = Directory.CreateDirectory(Path.Combine(tmp, "send")).FullName;
             b.links = new ShellLinks(System.Reflection.Assembly.GetExecutingAssembly().Location, sendFolder, tmp);
             b.links.SetLogin(true);
+            AssertUI(File.Exists(Path.Combine(tmp, "直递.lnk")), "Unicode login shortcut");
             AssertUI(b.links.OnLogin, "startup link");
             b.links.SetLogin(false);
             AssertUI(!b.links.OnLogin, "remove startup link");

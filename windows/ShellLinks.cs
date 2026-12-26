@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 
 namespace Zhidi {
 sealed class ShellLinks {
     const string Prefix = "直递 - ";
     readonly string exe, sendTo, startup;
-    readonly dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
 
     public ShellLinks(string exe, string sendTo, string startup) {
         this.exe = Path.GetFullPath(exe);
@@ -21,21 +22,29 @@ sealed class ShellLinks {
     void SetLink(string file, string args) {
         bool exists = File.Exists(file);
         if (!exists && args == null) return;
-        dynamic link = shell.CreateShortcut(file);
+        var link = (IShellLinkW)new ShellLink();
         try {
-            if (exists && !String.Equals((string)link.TargetPath, exe, StringComparison.OrdinalIgnoreCase)) return;
-            if (args == null) {
-                if (link.Arguments == "--tray" || ((string)link.Arguments).StartsWith("--send "))
-                    File.Delete(file);
-                return;
+            var persist = (IPersistFile)link;
+            if (exists) {
+                persist.Load(file, 0);
+                var target = new StringBuilder(32768);
+                link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
+                if (!String.Equals(target.ToString(), exe, StringComparison.OrdinalIgnoreCase)) return;
+                var command = new StringBuilder(1024);
+                link.GetArguments(command, command.Capacity);
+                string previous = command.ToString();
+                if (args == null) {
+                    if (previous == "--tray" || previous.StartsWith("--send ")) File.Delete(file);
+                    return;
+                }
+                if (previous == args) return;
             }
-            if (exists && link.Arguments == args) return;
-            link.TargetPath = exe;
-            link.WorkingDirectory = Path.GetDirectoryName(exe);
-            link.Arguments = args;
-            link.IconLocation = exe + ",0";
-            link.Description = args == "--tray" ? "登录后在托盘中接收文件" : "用直递发送所选文件";
-            link.Save();
+            link.SetPath(exe);
+            link.SetWorkingDirectory(Path.GetDirectoryName(exe));
+            link.SetArguments(args);
+            link.SetIconLocation(exe, 0);
+            link.SetDescription(args == "--tray" ? "登录后在托盘中接收文件" : "用直递发送所选文件");
+            persist.Save(file, true);
         } finally {
             Marshal.FinalReleaseComObject(link);
         }
@@ -58,5 +67,31 @@ sealed class ShellLinks {
             if (!names.ContainsKey(name)) SetLink(file, null);
         }
     }
+}
+
+// Persist with the Unicode Windows shell API, including on non-Chinese installations.
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+class ShellLink { }
+
+[ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IShellLinkW {
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int count, IntPtr data, uint flags);
+    void GetIDList(out IntPtr list);
+    void SetIDList(IntPtr list);
+    void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int count);
+    void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int count);
+    void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string path);
+    void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int count);
+    void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string text);
+    void GetHotkey(out ushort key);
+    void SetHotkey(ushort key);
+    void GetShowCmd(out int mode);
+    void SetShowCmd(int mode);
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int count, out int index);
+    void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+    void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+    void Resolve(IntPtr window, uint flags);
+    void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
 }
 }

@@ -10,6 +10,7 @@ Zhidi is a personal-device and invited-contact file transfer app for Windows, iP
 - Use the cascading “直递” context-menu entry to choose a device without opening the main window
 - Drag files onto a computer, phone, or tablet tile
 - Share files from WeChat, Photos, Files, and the Android Sharesheet
+- Android and iPhone/iPad interfaces offer Chinese and English language selection
 - Prefer LAN direct connections. Try QUIC / WebRTC across networks and fall back to encrypted relay
 - Resume interrupted transfers and verify completed files with SHA-256
 - Compare same-name files byte by byte. Identical content keeps the existing file, different content is saved separately

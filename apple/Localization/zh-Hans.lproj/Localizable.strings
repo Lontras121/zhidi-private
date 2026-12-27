@@ -1,0 +1,5 @@
+/* Chinese is the source language. These entries keep explicit language selection stable. */
+"语言" = "语言";
+"跟随系统" = "跟随系统";
+"中文" = "中文";
+"English" = "English";

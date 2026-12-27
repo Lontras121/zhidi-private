@@ -38,6 +38,7 @@ private struct ShareSheet:View{
     @State private var preparing=true
     @State private var didStart=false
     @State private var delivered=false
+    @AppStorage("zhidi.language") private var language="system"
     var body:some View{
         NavigationStack{
             ScrollView{
@@ -51,7 +52,11 @@ private struct ShareSheet:View{
                 }
             }
             .navigationTitle("直递").navigationBarTitleDisplayMode(.inline)
-            .toolbar{ToolbarItem(placement:.cancellationAction){Button(delivered ? "完成":"关闭",action:close)}}
+            .toolbar{
+                ToolbarItem(placement:.topBarLeading){LanguageMenu()}
+                ToolbarItem(placement:.cancellationAction){Button(delivered ? "完成":"关闭",action:close)}
+            }
+            .environment(\.locale, zhidiLocale(language))
         }.tint(.pine).task{
             guard !didStart else{return}
             didStart=true

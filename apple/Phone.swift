@@ -7,11 +7,28 @@ import CoreTransferable
 @main
 struct ZhidiApp:App {
     @StateObject private var session=Session()
+    @AppStorage("zhidi.language") private var language="system"
     var body:some Scene {
         WindowGroup{
             Dashboard(session:session).tint(.pine)
+                .environment(\.locale, zhidiLocale(language))
                 .task{Pickup.clean();await session.start()}
         }
+    }
+}
+
+func zhidiLocale(_ language:String)->Locale {
+    Locale(identifier: language=="en" ? "en" : language=="zh" ? "zh-Hans" : Locale.current.identifier)
+}
+
+struct LanguageMenu:View {
+    @AppStorage("zhidi.language") private var language="system"
+    var body:some View {
+        Menu {
+            Button("跟随系统") { language="system" }
+            Button("中文") { language="zh" }
+            Button("English") { language="en" }
+        } label: { Label("语言",systemImage:"globe") }
     }
 }
 private struct MediaFile:Transferable {
@@ -27,6 +44,7 @@ struct Dashboard:View {
     @State private var choosingFolder=false
     @State private var selected:[PhotosPickerItem]=[]
     @State private var preparing=false
+    @AppStorage("zhidi.language") private var language="system"
     @Environment(\.scenePhase) var phase
     var body:some View{
         NavigationStack{
@@ -66,6 +84,8 @@ struct Dashboard:View {
                 }.frame(maxWidth:620).padding(22)
             }
             .navigationTitle("直递")
+            .toolbar { ToolbarItem(placement:.topBarTrailing) { LanguageMenu() } }
+            .environment(\.locale, zhidiLocale(language))
             .fileImporter(isPresented:$files,allowedContentTypes:[.item],allowsMultipleSelection:true){result in
                 do{load(try result.get())}catch{session.errorText="读取失败，请确认文件已下载"}
             }

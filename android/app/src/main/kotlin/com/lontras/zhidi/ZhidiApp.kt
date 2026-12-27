@@ -51,7 +51,7 @@ class ZhidiApp: Application(), Events {
                 engine=Engine(scope,profile,this@ZhidiApp)
                 engine.start()
                 showProfile(profile)
-                screen.update { it.copy(ready=true,status="准备就绪") }
+                screen.update { it.copy(ready=true,status=ui("准备就绪","Ready")) }
             } catch (_: Exception) { error("无法启动连接服务，请确认网络可用后重新打开") }
         }
     }
@@ -61,12 +61,21 @@ class ZhidiApp: Application(), Events {
         language.value=normalized
         preferences.edit().putString("language",normalized).apply()
     }
+    private fun ui(zh:String,en:String)=if(language.value=="en") en else zh
+    private fun localStatus(message:String)=when(message) {
+        "正在启动" -> ui(message,"Starting")
+        "准备就绪" -> ui(message,"Ready")
+        "点设备或亲友头像发送" -> ui(message,"Tap a device or friend to send")
+        "未连接" -> ui(message,"Not connected")
+        "正在连接对方" -> ui(message,"Connecting")
+        else -> message
+    }
 
     private fun showProfile(p: Profile) {
         screen.update { it.copy(peers=p.peers,owner=p.account?.let { a -> Contact(a.id,a.name) }) }
     }
     override fun store(profile: Profile) { vault.store(profile);showProfile(profile) }
-    override fun status(message: String) { screen.update { it.copy(status=message,progress=null) } }
+    override fun status(message: String) { screen.update { it.copy(status=localStatus(message),progress=null) } }
     private fun error(text: String?) { screen.update { it.copy(error=text,progress=null) } }
     fun clearError() = error(null)
     private fun failure(e: Exception) {
@@ -147,7 +156,7 @@ class ZhidiApp: Application(), Events {
               catch (e:Exception) { failure(e) }
         }
     }
-    fun clear() { preparing?.cancel();screen.update { it.copy(items=emptyList(),status="准备就绪",progress=null) } }
+    fun clear() { preparing?.cancel();screen.update { it.copy(items=emptyList(),status=ui("准备就绪","Ready"),progress=null) } }
     fun cancel() { sending?.cancel() }
     fun send(to:Peer) {
         val batch=screen.value.items

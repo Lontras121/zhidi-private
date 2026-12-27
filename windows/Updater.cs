@@ -25,6 +25,7 @@ sealed class Updater {
     }
     void Work() {
         try {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             var wc=new WebClient();
             wc.Headers[HttpRequestHeader.UserAgent]="Zhidi/"+current;
             var release=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(wc.DownloadString(Api));

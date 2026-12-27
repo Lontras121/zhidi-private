@@ -9,6 +9,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicReference
+import java.util.Locale
 
 data class Question(val contact: Contact, val name: String?, val size: Long)
 data class Screen(
@@ -28,6 +29,8 @@ data class Screen(
 
 class ZhidiApp: Application(), Events {
     val screen=MutableStateFlow(Screen())
+    private val preferences by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+    val language=MutableStateFlow(if (Locale.getDefault().language=="en") "en" else "zh")
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private lateinit var vault: LocalStore
     private lateinit var engine: Engine
@@ -39,6 +42,7 @@ class ZhidiApp: Application(), Events {
 
     override fun onCreate() {
         super.onCreate()
+        language.value=preferences.getString("language",language.value) ?: "zh"
         scope.launch {
             try {
                 IrohAndroid.installAndroidContext(this@ZhidiApp)
@@ -50,6 +54,12 @@ class ZhidiApp: Application(), Events {
                 screen.update { it.copy(ready=true,status="准备就绪") }
             } catch (_: Exception) { error("无法启动连接服务，请确认网络可用后重新打开") }
         }
+    }
+
+    fun setLanguage(value:String) {
+        val normalized=if(value=="en") "en" else "zh"
+        language.value=normalized
+        preferences.edit().putString("language",normalized).apply()
     }
 
     private fun showProfile(p: Profile) {

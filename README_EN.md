@@ -32,7 +32,7 @@ See docs/ARCHITECTURE.md for the protocol, storage boundaries, account invitatio
 - iOS: Xcode 16.4 and XcodeGen
 - Android: JDK 17, Gradle 8.14+, AGP 8.13.2, Android SDK 36
 
-See RELEASING.md for the build, test, release, disk-cleanup, and update workflow. Chinese users can start with README.md.
+Chinese users can start with README.md.
 
 ## Contributing
 

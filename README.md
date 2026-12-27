@@ -83,18 +83,6 @@ Android 端：
     cd android
     gradle assembleDebug
 
-完整发布检查见 RELEASING.md。
-
-## 迭代方式
-
-- main 始终保持可构建
-- 每个可下载版本使用一个 Git 标签，例如 v1.1.0
-- Windows、iOS、Android 工作流分别编译和测试
-- GitHub Actions 的临时构建产物默认保留 1 天
-- 正式 Release 只保留 Windows ZIP、iOS IPA、Android APK 和 SHA256 摘要
-- 用户配置、设备配对、证书、私钥和构建目录不会进入 Git
-- 先提交代码和测试，再更新 CHANGELOG，最后由手动工作流创建 Release
-
 ## 许可
 
 本项目使用 Apache-2.0 许可证。第三方组件和各自许可证见 NOTICE.txt。

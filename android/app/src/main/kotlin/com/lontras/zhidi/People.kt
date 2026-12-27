@@ -26,7 +26,7 @@ import com.lontras.zhidi.core.Contact
 import kotlinx.coroutines.delay
 
 @Composable
-private fun Sheet(title: String, close: ()->Unit, secure: Boolean=false, content: @Composable ColumnScope.()->Unit) {
+private fun Sheet(title: String, close: ()->Unit, secure: Boolean=false, closeText: String="关闭", content: @Composable ColumnScope.()->Unit) {
     val secureFlag=if(secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
     Dialog(onDismissRequest=close,properties=DialogProperties(securePolicy=secureFlag)) {
         Surface(shape=RoundedCornerShape(25.dp)) {
@@ -34,7 +34,7 @@ private fun Sheet(title: String, close: ()->Unit, secure: Boolean=false, content
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(title,fontWeight=FontWeight.Bold,fontSize=21.sp,modifier=Modifier.weight(1f))
-                    TextButton(onClick=close) { Text("关闭") }
+                    TextButton(onClick=close) { Text(closeText) }
                 }
                 content()
             }
@@ -44,29 +44,41 @@ private fun Sheet(title: String, close: ()->Unit, secure: Boolean=false, content
 
 @Composable
 fun AccountSheet(app:ZhidiApp, account:Contact?, close:()->Unit, invite:()->Unit) {
+    val language by app.language.collectAsState()
     var name by remember { mutableStateOf("") }
     var recovery by remember { mutableStateOf("") }
     var restore by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf(false) }
-    Sheet("我的账号",close,true) {
+    var languageMenu by remember { mutableStateOf(false) }
+    Sheet(tr(language,"my_account"),close,true,tr(language,"close")) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(tr(language,"language"),fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+            Box {
+                TextButton(onClick={languageMenu=true}) { Text(if(language=="en")tr(language,"english") else tr(language,"chinese")) }
+                DropdownMenu(expanded=languageMenu,onDismissRequest={languageMenu=false}) {
+                    DropdownMenuItem(text={Text("中文")},onClick={app.setLanguage("zh");languageMenu=false})
+                    DropdownMenuItem(text={Text("English")},onClick={app.setLanguage("en");languageMenu=false})
+                }
+            }
+        }
         if (account==null) {
-            Text("账号用于和亲友互传。自己的设备可以直接配对。",color=Muted,fontSize=14.sp)
-            OutlinedTextField(name,{name=it.take(24)},label={Text("昵称")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            if (restore) OutlinedTextField(recovery,{recovery=it.trim()},label={Text("本人恢复码")},
+            Text(tr(language,"account_intro"),color=Muted,fontSize=14.sp)
+            OutlinedTextField(name,{name=it.take(24)},label={Text(tr(language,"nickname"))},singleLine=true,modifier=Modifier.fillMaxWidth())
+            if (restore) OutlinedTextField(recovery,{recovery=it.trim()},label={Text(tr(language,"recovery_code"))},
                 visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),singleLine=true)
             Button(onClick={app.addAccount(name.trim(),if(restore) recovery else "")},
                 enabled=name.isNotBlank() && (!restore || recovery.isNotBlank()),modifier=Modifier.fillMaxWidth()) {
-                Text(if(restore)"恢复账号" else "创建账号")
+                Text(if(restore)tr(language,"restore_account") else tr(language,"create_account"))
             }
-            TextButton(onClick={restore=!restore}) { Text(if(restore)"使用新账号" else "用本人恢复码登录") }
+            TextButton(onClick={restore=!restore}) { Text(if(restore)tr(language,"new_account") else tr(language,"login_recovery")) }
         } else {
             Text(account.name,fontSize=20.sp,fontWeight=FontWeight.Medium)
             Text("账号 ID  "+account.id.take(12),color=Muted)
-            Button(onClick=invite,modifier=Modifier.fillMaxWidth()){ Text("邀请或添加亲友") }
-            Text("恢复码能在其他设备恢复账号身份。联系人按设备保存，不随账号同步。只给亲友发送一次性邀请码。",color=Muted,fontSize=13.sp)
-            TextButton(onClick={show=!show}){ Text(if(show)"隐藏恢复码" else "查看本人恢复码") }
+            Button(onClick=invite,modifier=Modifier.fillMaxWidth()){ Text(tr(language,"invite_or_add")) }
+            Text(tr(language,"recovery_note"),color=Muted,fontSize=13.sp)
+            TextButton(onClick={show=!show}){ Text(if(show)tr(language,"hide_recovery") else tr(language,"show_recovery")) }
             if(show) {
-                Text("请私下保存，切勿转发给任何人。",color=MaterialTheme.colorScheme.error,fontSize=13.sp)
+                Text(tr(language,"keep_private"),color=MaterialTheme.colorScheme.error,fontSize=13.sp)
                 SelectionContainer { Text(app.recovery(),fontFamily=FontFamily.Monospace,fontSize=13.sp) }
             }
         }
@@ -75,6 +87,7 @@ fun AccountSheet(app:ZhidiApp, account:Contact?, close:()->Unit, invite:()->Unit
 
 @Composable
 fun InviteSheet(app:ZhidiApp,state:Screen,friend:Boolean,close:()->Unit) {
+    val language by app.language.collectAsState()
     var code by remember { mutableStateOf("") }
     var display by remember { mutableStateOf(false) }
     var remaining by remember { mutableLongStateOf(300) }
@@ -91,29 +104,29 @@ fun InviteSheet(app:ZhidiApp,state:Screen,friend:Boolean,close:()->Unit) {
             }
         }
     }
-    Sheet(if(friend)"添加亲友" else "添加设备",close) {
+    Sheet(if(friend)tr(language,"add_friend") else tr(language,"pair_device"),close,closeText=tr(language,"close")) {
         if (display && invite!=null) {
             val qr=remember(invite.ticket) { BarcodeEncoder().encodeBitmap(invite.ticket,BarcodeFormat.QR_CODE,810,810).asImageBitmap() }
-            Image(qr,"一次性二维码",Modifier.fillMaxWidth().height(212.dp))
+            Image(qr,tr(language,"one_time_qr"),Modifier.fillMaxWidth().height(212.dp))
             SelectionContainer(Modifier.align(Alignment.CenterHorizontally)) {
                 Text(invite.code,fontFamily=FontFamily.Monospace,fontSize=23.sp,color=Blue,fontWeight=FontWeight.Bold)
             }
-            Text("剩余 ${remaining/60} 分 ${remaining%60} 秒，仅限一次。"+if(friend)"对方输入后，请核对账号。" else "只给自己的设备使用。",
+            Text((if(language=="en")"${remaining/60}m ${remaining%60}s left, one use only. " else "剩余 ${remaining/60} 分 ${remaining%60} 秒，仅限一次。")+if(friend)(if(language=="en")"Check the account after they enter it." else "对方输入后，请核对账号。") else (if(language=="en")"Use this for your own device only." else "只给自己的设备使用。"),
                 color=Muted,fontSize=13.sp)
-            TextButton(onClick={display=false;app.dismiss()}){ Text("改为扫对方的码") }
+            TextButton(onClick={display=false;app.dismiss()}){ Text(tr(language,"scan_other")) }
         } else {
-            Text(if(friend)"双方使用各自账号。每次收件都需要确认。" else "仅连接自己的设备。添加后，文件会自动接收。",
+            Text(if(friend)tr(language,"friend_hint") else tr(language,"device_hint"),
                 color=Muted,fontSize=14.sp)
             Button(onClick={scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                .setBeepEnabled(false).setOrientationLocked(false).setPrompt("扫描直递二维码"))},
-                enabled=!state.joining,modifier=Modifier.fillMaxWidth()) { Text("扫描二维码") }
-            OutlinedTextField(code,{code=it.take(4096)},label={Text(if(friend)"亲友邀请码" else "设备短码")},
+                .setBeepEnabled(false).setOrientationLocked(false).setPrompt(tr(language,"scan_prompt")))},
+                enabled=!state.joining,modifier=Modifier.fillMaxWidth()) { Text(tr(language,"scan_qr")) }
+            OutlinedTextField(code,{code=it.take(4096)},label={Text(if(friend)tr(language,"friend_code") else tr(language,"device_code"))},
                 singleLine=true,modifier=Modifier.fillMaxWidth())
             Button(onClick={app.join(code,friend)},enabled=code.isNotBlank() && !state.joining,modifier=Modifier.fillMaxWidth()){
-                Text(if (state.joining)"等待对方确认…" else "连接")
+                Text(if (state.joining)tr(language,"waiting") else tr(language,"connect"))
             }
             TextButton(enabled=!state.joining,onClick={app.invite(friend);display=true},modifier=Modifier.align(Alignment.CenterHorizontally)) {
-                Text(if(friend)"生成亲友邀请" else "显示本机配对码")
+                Text(if(friend)tr(language,"generate_friend") else tr(language,"show_pair_code"))
             }
         }
     }

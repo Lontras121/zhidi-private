@@ -1,5 +1,10 @@
 # 更新记录
 
+## v1.2.1 · Windows 自动更新
+
+- Windows 启动时可自动检查公开 Release，空闲时下载并安装新版本。
+- 更新包下载后先校验 SHA-256，再替换程序文件，用户配置和配对数据保存在程序目录之外。
+
 ## v1.2.0 · Windows 快捷发送与 Android 客户端开发版
 
 - 增加 Kotlin + Jetpack Compose Android 客户端目录和 Android Sharesheet 入口。

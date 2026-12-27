@@ -22,6 +22,7 @@ public partial class MainWindow {
                 var options=json.Deserialize<Dictionary<string,string>>(File.ReadAllText(preferences));
                 shortcut=new Shortcut(options["key"]);
                 pinned=options["target"] ?? "";
+                if (options.ContainsKey("autoUpdate")) autoUpdate=String.Equals(options["autoUpdate"],"True",StringComparison.OrdinalIgnoreCase);
             }
         } catch (Exception) { message.Text="快捷设置读取失败，已恢复默认键"; }
         hotkey=new ExplorerShortcut(this,shortcut,QuickSend,()=>Notify("快捷键已被占用，请在设置中更换。"));
@@ -29,7 +30,7 @@ public partial class MainWindow {
     }
     void SaveQuick(Shortcut key,string target) {
         Directory.CreateDirectory(Path.GetDirectoryName(preferences));
-        File.WriteAllText(preferences,json.Serialize(new {key=key.Label,target=target}));
+        File.WriteAllText(preferences,json.Serialize(new {key=key.Label,target=target,autoUpdate=autoUpdate.ToString()}));
         shortcut=key;
         pinned=target;
         if (hotkey!=null) hotkey.Set(key);
@@ -127,6 +128,8 @@ public partial class MainWindow {
         note.TextWrapping=TextWrapping.Wrap;
         note.LineHeight=18;
         Append(panel,note,9);
+        var updates=new CheckBox { Content="启动时自动检查并安装更新", IsChecked=autoUpdate, FontSize=13, Foreground=Brush(Muted), Margin=new Thickness(0,0,0,2) };
+        Append(panel,updates,8);
         var line=new DockPanel();
         DockTo(line,ActionButton("修改名称",Rename),Dock.Right);
         var title=LabelText(nickname,14,Ink,true);
@@ -138,7 +141,7 @@ public partial class MainWindow {
         update.Children.Add(LabelText("直递   "+VersionLabel,13,Muted));
         Append(panel,update,8);
         var save=ActionButton("完成",()=>{
-            try { SaveQuick(new Shortcut(shortcutBox.Text),target); w.Close(); }
+            try { autoUpdate=updates.IsChecked==true; SaveQuick(new Shortcut(shortcutBox.Text),target); w.Close(); }
             catch (ArgumentException ex) { Notify(ex.Message); shortcutBox.Focus(); shortcutBox.SelectAll(); }
         },true);
         save.IsDefault=true;

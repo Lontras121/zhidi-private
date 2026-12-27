@@ -75,6 +75,7 @@ public partial class MainWindow {
         };
         tray.ContextMenuStrip.Items.Insert(2, startup);
         EnableQuickSend();
+        StartUpdateCheck();
         Handoff.Listen(args => Dispatcher.BeginInvoke(new Action(() => Accept(args))));
     }
 
@@ -122,6 +123,7 @@ public partial class MainWindow {
             draft = null;
         }
         RefreshSelection();
+        if (!busy && pendingUpdateStage!=null) { var stage=pendingUpdateStage; pendingUpdateStage=null; ApplyUpdate(stage); return; }
         ProcessNext();
     }
 }

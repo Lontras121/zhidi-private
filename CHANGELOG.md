@@ -5,6 +5,7 @@
 - 增加 Kotlin + Jetpack Compose Android 客户端目录和 Android Sharesheet 入口。
 - Windows 快捷键改为可编辑，支持 F1–F24、字母、数字以及 Ctrl、Alt、Shift 组合。
 - Windows 文件右键菜单增加「直递」级联菜单，可选择已配对设备或打开设备选择窗口。
+- Windows 设置增加启动时自动检查并安装更新，下载包会校验 SHA-256 后再替换程序文件。
 - 支持 Android 10+ 的 MediaStore Downloads 收件、Android Keystore 身份和前台发送服务。
 - 账号与亲友邀请码协议已和 Windows 互操作测试。
 - APK 仍是 GitHub Actions 的开发构建，尚未完成物理 Android 设备矩阵。

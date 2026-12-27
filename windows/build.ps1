@@ -12,7 +12,7 @@ $runtime = Join-Path $Dest 'runtime'
 if (!(Test-Path -LiteralPath "$runtime\python.exe")) { throw 'Run windows/prepare.py with the same destination first.' }
 $source = (Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs').FullName
 $flags = @('/nologo','/codepage:65001','/optimize+','/platform:x64','/r:System.Web.Extensions.dll',
-    '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Xaml.dll','/r:Microsoft.CSharp.dll',
+    '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Xaml.dll','/r:System.IO.Compression.FileSystem.dll','/r:Microsoft.CSharp.dll',
     "/r:$wpf\PresentationCore.dll","/r:$wpf\PresentationFramework.dll","/r:$wpf\WindowsBase.dll",
     "/resource:$PSScriptRoot\Home.xaml,Home.xaml","/win32icon:$PSScriptRoot\Zhidi.ico")
 if ($Check) {

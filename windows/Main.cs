@@ -30,6 +30,8 @@ public partial class MainWindow : Window {
     F.NotifyIcon tray;
     string inbox = "", nickname = "", invite = "";
     bool quitting = false, busy = false, ready = false;
+    bool autoUpdate = true;
+    string pendingUpdateStage;
     Window pairing;
     Image qr;
     TextBox input;
@@ -125,6 +127,31 @@ public partial class MainWindow : Window {
             Stop();
         };
         Start();
+    }
+
+    void StartUpdateCheck() {
+        if (!autoUpdate) return;
+        var updater=new Updater(VersionLabel,
+            text => Dispatcher.BeginInvoke(new Action(() => Notify(text))),
+            stage => Dispatcher.BeginInvoke(new Action(() => ApplyUpdate(stage))));
+        updater.Check();
+    }
+    void ApplyUpdate(string stage) {
+        if (busy) { pendingUpdateStage=stage; Notify("更新已下载，当前传输完成后自动安装"); return; }
+        var script=Path.Combine(stage,"apply.ps1");
+        var body="param([int]$ProcessId,[string]$Stage,[string]$Root)\r\n"+
+            "Wait-Process -Id $ProcessId -Timeout 45 -ErrorAction SilentlyContinue\r\n"+
+            "$source=Join-Path $Stage '直递'\r\n"+
+            "Copy-Item -Path (Join-Path $source '*') -Destination $Root -Recurse -Force\r\n"+
+            "Start-Process -FilePath (Join-Path $Root '直递.exe') -WorkingDirectory $Root\r\n"+
+            "Remove-Item -LiteralPath (Split-Path $Stage -Parent) -Recurse -Force -ErrorAction SilentlyContinue\r\n";
+        File.WriteAllText(script,body,new System.Text.UTF8Encoding(false));
+        var psi=new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \""+script+"\" -ProcessId "+Process.GetCurrentProcess().Id+" -Stage \""+stage+"\" -Root \""+AppDomain.CurrentDomain.BaseDirectory+"\"") {
+            UseShellExecute=false,CreateNoWindow=true
+        };
+        Process.Start(psi);
+        quitting=true;
+        Close();
     }
 
     void Restore() {

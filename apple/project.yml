@@ -37,8 +37,9 @@ targets:
       - path: Views.swift
       - path: Wire.swift
       - path: Assets.xcassets
-    resources:
       - path: Localization
+        type: resources
+      - path: Localization.swift
     dependencies:
       - package: IrohLib
       - package: Valet
@@ -85,8 +86,9 @@ targets:
       - path: Pickup.swift
       - path: Views.swift
       - path: Wire.swift
-    resources:
       - path: Localization
+        type: resources
+      - path: Localization.swift
     dependencies:
       - package: IrohLib
       - package: Valet

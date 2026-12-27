@@ -1,6 +1,6 @@
 # 更新记录
 
-## v1.2.0 · Android 客户端开发版
+## v1.2.0 · Windows 快捷发送与 Android 客户端开发版
 
 - 增加 Kotlin + Jetpack Compose Android 客户端目录和 Android Sharesheet 入口。
 - Windows 快捷键改为可编辑，支持 F1–F24、字母、数字以及 Ctrl、Alt、Shift 组合。

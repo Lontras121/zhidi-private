@@ -4,7 +4,7 @@ set -euo pipefail
 tag=$(sed -nE 's/.*AssemblyFileVersion\("([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+"\).*/v\1/p' windows/Version.cs)
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 grep -Fq "## $tag " CHANGELOG.md
-test "$(gh repo view --json visibility --jq .visibility)" = PRIVATE
+test "$(gh repo view --json visibility --jq .visibility)" = PUBLIC
 if gh release view "$tag" >/dev/null 2>&1; then
     echo "Release $tag already exists. Choose a new version." >&2
     exit 1

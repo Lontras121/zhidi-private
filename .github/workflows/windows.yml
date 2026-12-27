@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a private release using the version from windows/Version.cs
+        description: Publish a public release using the version from windows/Version.cs
         type: boolean
         default: false
 
@@ -40,7 +40,7 @@ jobs:
           retention-days: 1
 
   release:
-    if: inputs.publish && github.ref == 'refs/heads/main' && github.event.repository.private
+    if: inputs.publish && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5

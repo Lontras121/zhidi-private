@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+using Microsoft.Win32;
 
 namespace Zhidi {
 sealed class ShellLinks {
@@ -65,6 +66,49 @@ sealed class ShellLinks {
         foreach (var file in Directory.GetFiles(sendTo, Prefix + "*.lnk")) {
             var name = Path.GetFileNameWithoutExtension(file).Substring(Prefix.Length);
             if (!names.ContainsKey(name)) SetLink(file, null);
+        }
+    }
+
+    // Windows Explorer exposes nested shell keys as a cascading context-menu item.
+    // The entries live under HKCU, so setup never needs administrator rights.
+    public void SyncContextMenu(IDictionary<string, string> peers) {
+        foreach (var path in new[]{
+            @"Software\Classes\*\shell\Zhidi",
+            @"Software\Classes\Directory\shell\Zhidi"}) {
+            using (var root=Registry.CurrentUser.CreateSubKey(path)) {
+                root.SetValue("MUIVerb", "直递");
+                root.SetValue("Icon", exe);
+                root.SetValue("Position", "Top");
+                using (var shell=root.CreateSubKey("shell")) {
+                    var wanted=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    AddContextEntry(shell,wanted,"pick","选择设备", "--pick");
+                    foreach (var item in peers) {
+                        var safe=new string(item.Value.Where(c=>!Path.GetInvalidFileNameChars().Contains(c)).ToArray()).Trim().TrimEnd('.');
+                        if (safe.Length==0) safe="设备";
+                        var key="send_"+ShortHash(item.Key);
+                        AddContextEntry(shell,wanted,key,"发送给 "+safe,"--send "+item.Key);
+                    }
+                    foreach (var child in shell.GetSubKeyNames())
+                        if (!wanted.Contains(child)) shell.DeleteSubKeyTree(child,false);
+                }
+            }
+        }
+    }
+
+    void AddContextEntry(RegistryKey shell, HashSet<string> wanted, string key, string label, string args) {
+        wanted.Add(key);
+        using (var item=shell.CreateSubKey(key)) {
+            item.SetValue("MUIVerb",label);
+            item.SetValue("Icon",exe);
+            using (var command=item.CreateSubKey("command"))
+                command.SetValue("", Quote(exe)+" "+args+" %*");
+        }
+    }
+    static string Quote(string value) { return "\""+value.Replace("\"","\\\"")+"\""; }
+    static string ShortHash(string value) {
+        using (var sha=System.Security.Cryptography.SHA256.Create()) {
+            var bytes=sha.ComputeHash(Encoding.UTF8.GetBytes(value));
+            return BitConverter.ToString(bytes).Replace("-","").Substring(0,12);
         }
     }
 }

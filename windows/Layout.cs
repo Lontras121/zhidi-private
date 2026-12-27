@@ -115,7 +115,7 @@ public partial class MainWindow {
         }
         DrawDevices();
         if (links!=null) {
-            try { links.Sync(peerNames); }
+            try { links.Sync(peerNames); links.SyncContextMenu(peerNames); }
             catch (Exception) { message.Text="右键菜单更新失败，仍可在此窗口发送"; }
         }
     }

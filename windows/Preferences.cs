@@ -110,7 +110,16 @@ public partial class MainWindow {
         var names=new List<string>{"自动 · 仅一台电脑时直发"};
         foreach(var id in peerNames.Keys) { ids.Add(id); names.Add(DisplayName(id)); }
         if(pinned.Length>0 && !peerNames.ContainsKey(pinned)) { ids.Add(pinned); names.Add("已移除，请重新选择"); }
-        options.Children.Add(Choice("快捷键",Shortcut.Choices,Array.IndexOf(Shortcut.Choices,key),i=>key=Shortcut.Choices[i]));
+        var shortcutRow=new DockPanel { Margin=new Thickness(0,0,0,2) };
+        var shortcutLabel=LabelText("快捷键",14,Ink,true);
+        DockTo(shortcutRow,shortcutLabel,Dock.Left);
+        var shortcutBox=new TextBox { Text=key, Width=160, Height=34, FontSize=14, Padding=new Thickness(10,5,10,5),
+            HorizontalContentAlignment=HorizontalAlignment.Center, ToolTip="例如 F1、Ctrl+1、Alt+S，填写“关闭”可停用" };
+        DockTo(shortcutRow,shortcutBox,Dock.Right);
+        options.Children.Add(shortcutRow);
+        var shortcutNote=LabelText("支持 F1–F24、字母和数字，可加 Ctrl、Alt、Shift。",12,Muted);
+        shortcutNote.Margin=new Thickness(0,2,0,12);
+        options.Children.Add(shortcutNote);
         options.Children.Add(new Border {Height=1,Margin=new Thickness(12,0,12,0),Background=Brush("#ECEEF2")});
         options.Children.Add(Choice("接收设备",names,ids.IndexOf(pinned),i=>target=ids[i]));
         Append(panel,block,16);
@@ -128,7 +137,10 @@ public partial class MainWindow {
         DockTo(update,ActionButton("查看新版",()=>Process.Start(Latest)),Dock.Right);
         update.Children.Add(LabelText("直递   "+VersionLabel,13,Muted));
         Append(panel,update,8);
-        var save=ActionButton("完成",()=>{ SaveQuick(new Shortcut(key),target); w.Close(); },true);
+        var save=ActionButton("完成",()=>{
+            try { SaveQuick(new Shortcut(shortcutBox.Text),target); w.Close(); }
+            catch (ArgumentException ex) { Notify(ex.Message); shortcutBox.Focus(); shortcutBox.SelectAll(); }
+        },true);
         save.IsDefault=true;
         Append(panel,save,18);
         w.ShowDialog();

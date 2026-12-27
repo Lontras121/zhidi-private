@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Collections;
 using System.Collections.Generic;
+using Microsoft.Win32;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Threading;
@@ -52,6 +53,13 @@ public partial class MainWindow {
             b.Post(new { cmd = "pair", code = a.invite });
             WaitFor(() => a.devices.Children.Count == 1 && b.devices.Children.Count == 1, "paired");
             Console.WriteLine("WPF + IPC: paired and QR rendered");
+            using (var menu=Registry.CurrentUser.OpenSubKey(@"Software\Classes\*\shell\Zhidi")) {
+                AssertUI(menu!=null && (string)menu.GetValue("MUIVerb")=="直递", "context menu root");
+                using (var children=menu.OpenSubKey("shell")) {
+                    AssertUI(children!=null && children.GetSubKeyNames().Length>=2, "context menu devices");
+                }
+            }
+            Console.WriteLine("Explorer: cascading context menu registered");
             AssertUI(b.QuickTarget()==b.peerNames.Keys.Single(), "unique PC not selected");
             if (args.Length > 1 && args[1]=="--explorer") return b.ExplorerTest(tmp,a);
             var oneKey=Path.Combine(tmp,"单键发送示例.txt");
@@ -112,6 +120,10 @@ public partial class MainWindow {
                 b.quitting = true;
                 b.Stop();
             }
+            try {
+                Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\*\shell\Zhidi", false);
+                Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\Directory\shell\Zhidi", false);
+            } catch (Exception) { }
             app.Shutdown();
         }
     }

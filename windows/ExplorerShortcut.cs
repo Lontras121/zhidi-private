@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -8,12 +9,42 @@ using System.Windows.Interop;
 
 namespace Zhidi {
 sealed class Shortcut {
-    public static readonly string[] Choices = { "F1", "Ctrl + 4", "Ctrl + 5", "Alt + S", "关闭" };
     public readonly string Label;
     public bool Enabled { get { return Label!="关闭"; } }
-    public Shortcut(string value="F1") { Label=Array.IndexOf(Choices,value)>=0 ? value : "F1"; }
-    public uint Modifiers { get { return Label.StartsWith("Ctrl") ? 2u : Label.StartsWith("Alt") ? 1u : 0u; } }
-    public uint VirtualKey { get { return Label=="F1" ? 112u : Label[Label.Length-1]; } }
+    public uint Modifiers { get {
+        uint value=0;
+        string[] parts=Label.Split(new[]{'+'},StringSplitOptions.RemoveEmptyEntries);
+        foreach(var raw in parts.Take(parts.Length-1)) {
+            var part=raw.Trim().ToLowerInvariant();
+            if(part=="ctrl"||part=="control") value|=2u;
+            else if(part=="alt") value|=1u;
+            else if(part=="shift") value|=4u;
+            else throw new ArgumentException("快捷键修饰键不支持");
+        }
+        return value;
+    } }
+    public uint VirtualKey {
+        get {
+            string key=Label.Split(new[]{'+'},StringSplitOptions.RemoveEmptyEntries).Last().Trim().ToUpperInvariant();
+            if(key.Length==1 && ((key[0]>='A'&&key[0]<='Z')||(key[0]>='0'&&key[0]<='9'))) return key[0];
+            uint fn;
+            if(key.StartsWith("F") && UInt32.TryParse(key.Substring(1),out fn) && fn>=1 && fn<=24) return 111+fn;
+            throw new ArgumentException("快捷键按键不支持");
+        }
+    }
+    public Shortcut(string value="F1") {
+        string label=value.Trim().Replace(" ","");
+        if(label.Length==0) label="F1";
+        if(label=="关闭") { Label=label; return; }
+        var parts=label.Split(new[]{'+'},StringSplitOptions.RemoveEmptyEntries);
+        if(parts.Length>3) throw new ArgumentException("快捷键最多包含三个修饰键");
+        var key=parts.Last().ToUpperInvariant();
+        var modifiers=parts.Take(parts.Length-1).Select(x=>x.ToUpperInvariant()).Distinct().ToArray();
+        if(modifiers.Any(x=>x!="CTRL"&&x!="CONTROL"&&x!="ALT"&&x!="SHIFT") ||
+           modifiers.Length!=parts.Length-1) throw new ArgumentException("请使用 Ctrl、Alt 或 Shift");
+        Label=String.Join(" + ",modifiers.Select(x=>x=="CONTROL"?"Ctrl":x.Substring(0,1)+x.Substring(1).ToLowerInvariant()).Concat(new[]{key}));
+        if(Label!="关闭") { uint modifiersValue=Modifiers; uint virtualKeyValue=VirtualKey; }
+    }
 }
 
 // Only register the chosen key while a File Explorer window is in the foreground.

@@ -6,7 +6,8 @@ Zhidi is a personal-device and invited-contact file transfer app for Windows, iP
 
 ## Highlights
 
-- Press F1 in Windows File Explorer to send the current selection to the chosen computer
+- Press the configurable shortcut in Windows File Explorer to send the current selection to the chosen computer
+- Use the cascading “直递” context-menu entry to choose a device without opening the main window
 - Drag files onto a computer, phone, or tablet tile
 - Share files from WeChat, Photos, Files, and the Android Sharesheet
 - Prefer LAN direct connections. Try QUIC / WebRTC across networks and fall back to encrypted relay
@@ -17,7 +18,7 @@ Zhidi is a personal-device and invited-contact file transfer app for Windows, iP
 
 ## Quick start
 
-Download the latest private release from GitHub Releases. Windows only needs the extracted ZIP. Git, Python, Android Studio, and a personal VPS are not required on the target computer.
+Download the latest public release from GitHub Releases. Windows only needs the extracted ZIP. Git, Python, Android Studio, and a personal VPS are not required on the target computer.
 
 The iOS build requires personal signing with AltServer and AltStore. Android 1.2.0 is in active development and targets Android 10+ on mainstream ARM64 devices. The Android workflow produces a short-lived debug APK artifact.
 

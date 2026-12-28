@@ -195,6 +195,7 @@ class Pipe:
         self.key = key
         self.dest = dest
         self.base = base
+        self.active_base = base or RELAY
         self.server = sid is not None
         self.sid = sid or os.urandom(16)
         self.out = bytearray()
@@ -203,6 +204,10 @@ class Pipe:
         self.rx = 0
         self.sending = []
         self.prefetch = {}
+
+    @property
+    def using_custom(self):
+        return self.active_base != DEFAULT_RELAY
 
     @staticmethod
     async def listen(key, dest, base=None):

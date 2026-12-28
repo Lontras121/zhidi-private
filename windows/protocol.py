@@ -120,7 +120,7 @@ def route(c):
     if getattr(c, "via_webrtc", False):
         return "WebRTC 直连"
     if getattr(c, "via_https", False):
-        return "加密转发"
+        return "自建中继" if getattr(c, "using_custom", False) else "公共中继"
     try:
         for p in c.paths():
             if p.is_selected:

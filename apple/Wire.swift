@@ -210,6 +210,7 @@ final class Bridge {
     private let material: Data
     private let dest: String
     private let preferredBase: String?
+    private(set) var activeBase: String
     private let sid: Data
     private let server: Bool
     private var tx: Int
@@ -221,9 +222,12 @@ final class Bridge {
     private var prefetchTasks: [Int: Task<Data, Error>] = [:]
     private static let window = 3
 
+    var usingCustom: Bool { activeBase != Self.defaultRelay }
+
     init(key: Data, dest: String, incoming: Data? = nil, base: String? = nil) throws {
         guard key.count == 32 else { throw Problem("需要重新配对") }
         self.material = key; self.dest = dest; self.preferredBase = base
+        self.activeBase = base ?? Self.relayBase
         if let incoming {
             guard incoming.count >= 20 && incoming.count <= 17000 else { throw Problem("邀请无效") }
             sid = Data(incoming.prefix(16))
@@ -235,8 +239,8 @@ final class Bridge {
     }
     static func receive(key: Data, dest: String, base: String? = nil) async throws -> Bridge {
         let chosen = base ?? relayBase
-        let data = try await exchange(key: key, label: "in/" + dest, body: nil, timeout: 105, preferred: chosen)
-        return try Bridge(key: key, dest: dest, incoming: data, base: chosen)
+        let (data, used) = try await exchangeTrack(key: key, label: "in/" + dest, body: nil, timeout: 105, preferred: chosen)
+        return try Bridge(key: key, dest: dest, incoming: data, base: used)
     }
     private static func exchangeOnce(base: String, key: Data, label: String, body: Data?, timeout: TimeInterval, maxRetries: Int) async throws -> Data {
         guard key.count == 32, let url = URL(string: base + key.mac(label).hex) else { throw Problem("需要重新配对") }
@@ -276,19 +280,25 @@ final class Bridge {
         }
         throw lastError
     }
-    static func exchange(key: Data, label: String, body: Data?, timeout: TimeInterval, preferred: String? = nil) async throws -> Data {
+    static func exchangeTrack(key: Data, label: String, body: Data?, timeout: TimeInterval, preferred: String? = nil) async throws -> (Data, String) {
         let primary = preferred ?? relayBase
         if primary == defaultRelay {
-            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout, maxRetries: 4)
+            let d = try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout, maxRetries: 4)
+            return (d, defaultRelay)
         }
         do {
-            return try await exchangeOnce(base: primary, key: key, label: label, body: body, timeout: min(timeout, body != nil ? 15 : timeout), maxRetries: 2)
+            let d = try await exchangeOnce(base: primary, key: key, label: label, body: body, timeout: min(timeout, body != nil ? 15 : timeout), maxRetries: 2)
+            return (d, primary)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
-            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout, maxRetries: 3)
+            let d = try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout, maxRetries: 3)
+            return (d, defaultRelay)
         }
+    }
+    static func exchange(key: Data, label: String, body: Data?, timeout: TimeInterval, preferred: String? = nil) async throws -> Data {
+        try await exchangeTrack(key: key, label: label, body: body, timeout: timeout, preferred: preferred).0
     }
     func write(_ data: Data) async throws {
         outgoing.append(data)
@@ -299,11 +309,12 @@ final class Bridge {
                 let label = "in/" + dest
                 let payload = sid + chunk
                 tx += 1
-                _ = try await Self.exchange(key: material, label: label, body: payload, timeout: 22, preferred: preferredBase)
+                let (_, used) = try await Self.exchangeTrack(key: material, label: label, body: payload, timeout: 22, preferred: preferredBase)
+                activeBase = used
             } else {
                 let label = sid.hex + (server ? "/b/" : "/a/") + String(tx)
                 tx += 1
-                let k = material; let pref = preferredBase
+                let k = material; let pref = activeBase
                 sendTasks.append(Task {
                     _ = try await Self.exchange(key: k, label: label, body: chunk, timeout: 55, preferred: pref)
                 })
@@ -322,11 +333,12 @@ final class Bridge {
                 let label = "in/" + dest
                 let payload = sid + chunk
                 tx += 1
-                _ = try await Self.exchange(key: material, label: label, body: payload, timeout: 22, preferred: preferredBase)
+                let (_, used) = try await Self.exchangeTrack(key: material, label: label, body: payload, timeout: 22, preferred: preferredBase)
+                activeBase = used
             } else {
                 let label = sid.hex + (server ? "/b/" : "/a/") + String(tx)
                 tx += 1
-                let k = material; let pref = preferredBase
+                let k = material; let pref = activeBase
                 sendTasks.append(Task {
                     _ = try await Self.exchange(key: k, label: label, body: chunk, timeout: 55, preferred: pref)
                 })
@@ -341,7 +353,7 @@ final class Bridge {
         guard rx >= 1 else { return }
         for idx in rx..<(rx + Self.window) where prefetchTasks[idx] == nil {
             let label = sid.hex + (server ? "/a/" : "/b/") + String(idx)
-            let k = material; let pref = preferredBase
+            let k = material; let pref = activeBase
             prefetchTasks[idx] = Task {
                 try await Self.exchange(key: k, label: label, body: nil, timeout: 60, preferred: pref)
             }
@@ -358,7 +370,7 @@ final class Bridge {
                 buffered = try await task.value
             } else {
                 let label = sid.hex + (server ? "/a/" : "/b/") + String(idx)
-                buffered = try await Self.exchange(key: material, label: label, body: nil, timeout: 60, preferred: preferredBase)
+                buffered = try await Self.exchange(key: material, label: label, body: nil, timeout: 60, preferred: activeBase)
             }
             position = 0
             guard !buffered.isEmpty else { throw Problem("连接中断") }
@@ -382,7 +394,8 @@ final class Channel {
     private let bridge: Bridge?
     var route: String {
         if let path = conn?.paths().first(where: { $0.isSelected }) { return path.isRelay ? "中继" : "直连" }
-        return bridge != nil ? "加密转发" : "直连"
+        if let bridge { return bridge.usingCustom ? "自建中继" : "公共中继" }
+        return "直连"
     }
     init(_ conn: Connection, _ bi: BiStream) { self.conn = conn; self.bi = bi; bridge = nil }
     init(_ bridge: Bridge) { self.bridge = bridge; conn = nil; bi = nil }
@@ -396,7 +409,8 @@ final class Channel {
         } catch {
             try Task.checkCancellation()
             guard let k = peer.key else { throw error }
-            return Channel(try Bridge(key: k, dest: peer.id, base: peer.bridge ?? Bridge.relayBase))
+            let chosen = Bridge.relayBase != Bridge.defaultRelay ? Bridge.relayBase : (peer.bridge ?? Bridge.defaultRelay)
+            return Channel(try Bridge(key: k, dest: peer.id, base: chosen))
         }
     }
     func write(_ data: Data) async throws {

@@ -119,6 +119,7 @@ struct AccountPanel: View {
             }
             .navigationTitle("我的账号").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+            .onDisappear { session.reloadRelay() }
         }.tint(.brand)
     }
 }

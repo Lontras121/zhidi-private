@@ -209,6 +209,12 @@ final class Session: ObservableObject {
         }
     }
 
+    func reloadRelay() {
+        for task in watchers.values { task.cancel() }
+        watchers.removeAll()
+        listen()
+    }
+
     func listen() {
         guard !extensionMode, let ep else { return }
         for peer in peers where watchers[peer.id] == nil {

@@ -68,7 +68,7 @@ class Node:
         self.name = name or socket.gethostname()
         self.peers = {}
         if self.settings.exists():
-            d = json.loads(self.settings.read_text(encoding="utf8"))
+            d = json.loads(self.settings.read_text(encoding="utf-8-sig"))
             self.account = people.Account.load(d.get("account"))
             self.secret = protect(un64(d["key"]), True)
             self.name = label(d["name"])

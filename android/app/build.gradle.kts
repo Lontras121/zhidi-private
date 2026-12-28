@@ -11,8 +11,8 @@ android {
         applicationId = "com.lontras.zhidi"
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.2.0"
+        versionCode = 17
+        versionName = "1.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += setOf("arm64-v8a","armeabi-v7a","x86_64") }
     }

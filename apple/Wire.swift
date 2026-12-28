@@ -198,6 +198,31 @@ final class Bridge {
         normalize(UserDefaults.standard.string(forKey: "zhidi.relay")) ?? defaultRelay
     }
 
+    static var relayHostDisplay: String {
+        if relayBase == defaultRelay { return "公共中继 (ppng.io)" }
+        return URL(string: relayBase)?.host ?? relayBase
+    }
+
+    static func testRelayLatency() async -> (Bool, Int, String) {
+        let base = relayBase
+        let root = base.hasSuffix("/zd-") ? String(base.dropLast(4)) : base
+        guard let url = URL(string: root + "/version") else { return (false, 0, "地址格式无效") }
+        var req = URLRequest(url: url, timeoutInterval: 8)
+        req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        let t0 = Date()
+        do {
+            let (_, res) = try await http.data(for: req)
+            let ms = Int(Date().timeIntervalSince(t0) * 1000)
+            let code = (res as? HTTPURLResponse)?.statusCode ?? 0
+            if code > 0 && code < 500 {
+                return (true, ms, "连通正常 · \(ms) ms")
+            }
+            return (false, ms, "服务响应异常 (HTTP \(code))")
+        } catch {
+            return (false, 0, "无法连接，将自动回退公共中继")
+        }
+    }
+
     static let http: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.httpMaximumConnectionsPerHost = 16

@@ -129,6 +129,36 @@ final class Session: ObservableObject {
         }
     }
 
+    func stageText(_ text: String, title: String = "") {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { errorText = "请输入或粘贴要发送的文本"; return }
+        do {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("zhidi-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let fmt = DateFormatter()
+            fmt.dateFormat = "HHmmss"
+            let base = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "文本-\(fmt.string(from: Date())).txt"
+                : (title.hasSuffix(".txt") ? title : title + ".txt")
+            let fileURL = dir.appendingPathComponent(base)
+            try Data(clean.utf8).write(to: fileURL, options: .atomic)
+            queue.append(Entry(url: fileURL, name: base, temp: true))
+            errorText = nil
+        } catch {
+            errorText = "无法创建临时文本文件"
+        }
+    }
+
+    func removeQueueItem(_ entry: Entry) {
+        queue.removeAll { $0.id == entry.id }
+        entry.discard()
+    }
+
+    func fileMeta(_ url: URL) -> (size: Int64, date: Date?) {
+        let vals = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        return (Int64(vals?.fileSize ?? 0), vals?.contentModificationDate)
+    }
+
     func renameDevice(_ newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, var p = profile else { return }

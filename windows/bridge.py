@@ -59,14 +59,32 @@ def unseal(key, label, data):
     return g.decrypt_and_verify(data[12:-16], data[-16:])
 
 
+_pool = threading.local()
+
+
+def _conn_pool():
+    p = getattr(_pool, "conns", None)
+    if p is None:
+        p = {}
+        _pool.conns = p
+    return p
+
+
 def exchange(url, data, timeout, trials=5):
     end = time.monotonic() + timeout
     parts = urllib.parse.urlsplit(url)
+    host_key = (parts.hostname, parts.port or 443)
+    pool = _conn_pool()
     for trial in range(trials):
-        cn = http.client.HTTPSConnection(parts.hostname, parts.port or 443, timeout=min(5, max(1, end - time.monotonic())))
+        cn = pool.pop(host_key, None)
+        reused = cn is not None
+        if cn is None:
+            cn = http.client.HTTPSConnection(parts.hostname, parts.port or 443, timeout=min(5, max(1, end - time.monotonic())))
         try:
-            cn.connect()
-            cn.sock.settimeout(max(1, end - time.monotonic()))
+            if not reused:
+                cn.connect()
+            if cn.sock:
+                cn.sock.settimeout(max(1, end - time.monotonic()))
             cn.request(
                 "GET" if data is None else "POST",
                 parts.path,
@@ -74,22 +92,29 @@ def exchange(url, data, timeout, trials=5):
                 headers={
                     "Content-Type": "application/octet-stream",
                     "Cache-Control": "no-store",
-                    "Connection": "close",
+                    "Connection": "keep-alive",
                 },
             )
             resp = cn.getresponse()
             if resp.status != 200:
+                resp.read()
                 raise ConnectionError("relay " + str(resp.status))
             body = resp.read(MAX_PAGE + 1)
             if len(body) > MAX_PAGE:
                 raise ValueError("oversize")
+            if not resp.will_close:
+                pool[host_key] = cn
+            else:
+                cn.close()
             return body
         except (OSError, http.client.HTTPException, ConnectionError):
+            try:
+                cn.close()
+            except Exception:
+                pass
             if trial == trials - 1 or end - time.monotonic() < 1:
                 raise
-            time.sleep(0.25 + trial * 0.35)
-        finally:
-            cn.close()
+            time.sleep(0.15 if reused else 0.25 + trial * 0.35)
 
 
 def exchange_auto(key, label, data, timeout):
@@ -155,12 +180,18 @@ async def task(url, body=None, timeout=50):
     return await asyncio.wait_for(f, timeout + 2)
 
 
+async def task_base(key, label, base, body=None, timeout=50):
+    url = topic(key, label, base)
+    return await task(url, body, timeout)
+
+
 class Pipe:
     via_https = True
 
-    def __init__(self, key, dest, sid=None, first=b""):
+    def __init__(self, key, dest, sid=None, first=b"", base=None):
         self.key = key
         self.dest = dest
+        self.base = base
         self.server = sid is not None
         self.sid = sid or os.urandom(16)
         self.out = bytearray()
@@ -169,13 +200,16 @@ class Pipe:
         self.rx = 0
 
     @staticmethod
-    async def listen(key, dest):
+    async def listen(key, dest, base=None):
         address = "in/" + dest
-        raw = await task_label(key, address, timeout=105)
+        if base:
+            raw = await task_base(key, address, base, timeout=105)
+        else:
+            raw = await task_label(key, address, timeout=105)
         data = unseal(key, address, raw)
         if not 20 <= len(data) <= 17000:
             raise ValueError("bad header")
-        return Pipe(key, dest, data[:16], data[16:])
+        return Pipe(key, dest, data[:16], data[16:], base=base)
 
     async def write_all(self, data):
         self.out.extend(data)
@@ -193,7 +227,11 @@ class Pipe:
             plain = bytes(self.out)
         self.out.clear()
         self.tx += 1
-        await task_label(self.key, address, seal(self.key, address, plain), 18 if self.tx == 0 else 55)
+        t = 18 if self.tx == 0 else 55
+        if self.base:
+            await task_base(self.key, address, self.base, seal(self.key, address, plain), t)
+        else:
+            await task_label(self.key, address, seal(self.key, address, plain), t)
 
     async def finish(self):
         await self.flush()
@@ -204,7 +242,11 @@ class Pipe:
             return
         address = self.sid.hex() + ("/a/" if self.server else "/b/") + str(self.rx)
         self.rx += 1
-        self.data.extend(unseal(self.key, address, await task_label(self.key, address, timeout=58)))
+        if self.base:
+            raw = await task_base(self.key, address, self.base, timeout=58)
+        else:
+            raw = await task_label(self.key, address, timeout=58)
+        self.data.extend(unseal(self.key, address, raw))
         if not self.data:
             raise ConnectionError("closed")
 

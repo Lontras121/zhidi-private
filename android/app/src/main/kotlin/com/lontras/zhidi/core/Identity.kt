@@ -67,10 +67,20 @@ class Account(val name: String, private val seed: ByteArray) {
 }
 
 internal fun localAddress(value: String): Boolean {
-    val port = value.substringAfterLast(':').toIntOrNull() ?: return false
-    val ip = value.substringBefore(':').split('.').map { it.toIntOrNull() ?: return false }
+    val s = value.trim()
+    if (s.startsWith("[")) {
+        val end = s.indexOf("]:")
+        if (end <= 1) return false
+        val port = s.substring(end + 2).toIntOrNull() ?: return false
+        val host = s.substring(1, end).lowercase()
+        return port in 1..65535 && host.contains(":") &&
+            host != "::1" && host != "::" && !host.startsWith("fe80:") && !host.startsWith("ff")
+    }
+    val port = s.substringAfterLast(':').toIntOrNull() ?: return false
+    val ip = s.substringBefore(':').split('.').map { it.toIntOrNull() ?: return false }
     return port in 1..65535 && ip.size == 4 && ip.all { it in 0..255 } &&
-        (ip[0] == 10 || (ip[0] == 172 && ip[1] in 16..31) || (ip[0] == 192 && ip[1] == 168))
+        ip[0] != 127 && ip[0] != 0 && !(ip[0] == 169 && ip[1] == 254) &&
+        !(ip[0] == 198 && (ip[1] == 18 || ip[1] == 19)) && ip[0] !in 224..255
 }
 private fun relayAddress(url: String) = runCatching {
     val uri = URI(url)

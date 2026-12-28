@@ -61,19 +61,23 @@ enum Transfer {
         let response=try await ch.message()
         guard let offset=(response["offset"] as? NSNumber)?.uint64Value,offset<=n,
               let challenge=response["challenge"] as? String else{throw Problem("接收端未准备好")}
-        var done:UInt64=0, hash=SHA256(),last=Date.distantPast
-        while done<n {
+        var done: UInt64 = 0, hash = SHA256(), last = Date.distantPast
+        let started = Date()
+        while done < n {
             try Task.checkCancellation()
-            guard let b=try fd.read(upToCount:Int(min(n-done,262144))),!b.isEmpty else{throw Problem("文件已变化，请重新选择")}
-            hash.update(data:b)
-            if done+UInt64(b.count)>offset{
-                let skip=offset>done ? Int(offset-done):0
+            guard let b = try fd.read(upToCount: Int(min(n - done, 262144))), !b.isEmpty else { throw Problem("文件已变化，请重新选择") }
+            hash.update(data: b)
+            if done + UInt64(b.count) > offset {
+                let skip = offset > done ? Int(offset - done) : 0
                 try await ch.write(Data(b.dropFirst(skip)))
             }
-            done+=UInt64(b.count)
-            if Date().timeIntervalSince(last)>0.22{
-                update(ch.route+" · "+file.name,Double(done)/Double(n))
-                last=Date()
+            done += UInt64(b.count)
+            if Date().timeIntervalSince(last) > 0.25 {
+                let elapsed = max(0.05, Date().timeIntervalSince(started))
+                let sent = done > offset ? Double(done - offset) : 0
+                let rate = ByteCountFormatter.string(fromByteCount: Int64(sent / elapsed), countStyle: .file) + "/s"
+                update(ch.route + " · " + rate + " · " + file.name, Double(done) / Double(max(1, n)))
+                last = Date()
             }
         }
         let digest=Data(hash.finalize()).hex
@@ -112,13 +116,17 @@ enum Transfer {
             guard let data=try fd.read(upToCount:Int(min(offset-done,262144))),!data.isEmpty else{throw Problem("续传文件不完整")}
             hash.update(data:data);done+=Int64(data.count)
         }
-        while done<n {
-            let data=try await ch.read(Int(min(n-done,262144)))
-            try fd.write(contentsOf:data)
-            hash.update(data:data);done+=Int64(data.count)
-            if Date().timeIntervalSince(last)>0.22{
-                update("正在接收 · "+name,Double(done)/Double(n))
-                last=Date()
+        let rxStart = Date()
+        while done < n {
+            let data = try await ch.read(Int(min(n - done, 262144)))
+            try fd.write(contentsOf: data)
+            hash.update(data: data); done += Int64(data.count)
+            if Date().timeIntervalSince(last) > 0.25 {
+                let elapsed = max(0.05, Date().timeIntervalSince(rxStart))
+                let got = max(0, done - offset)
+                let rate = ByteCountFormatter.string(fromByteCount: Int64(Double(got) / elapsed), countStyle: .file) + "/s"
+                update(ch.route + " · " + rate + " · " + name, Double(done) / Double(max(1, n)))
+                last = Date()
             }
         }
         let receipt=try await ch.message()

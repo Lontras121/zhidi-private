@@ -50,19 +50,23 @@ struct Device: Codable, Identifiable {
     var key: Data?
     var platform: String?
     var contact: Contact?
+    var bridge: String?
 
     var displayName: String { contact?.name ?? name }
 
-    init(id: String, name: String, ips: [String], relay: String, key: Data? = nil, platform: String? = nil, contact: Contact? = nil) {
+    init(id: String, name: String, ips: [String], relay: String, key: Data? = nil, platform: String? = nil, contact: Contact? = nil, bridge: String? = nil) {
         self.id = id; self.name = name; self.ips = ips; self.relay = relay
-        self.key = key; self.platform = platform; self.contact = contact
+        self.key = key; self.platform = platform; self.contact = contact; self.bridge = bridge
     }
     init(_ object: [String: Any]) throws {
         guard let id = object["id"] as? String, id.count == 64, id.allSatisfy({ $0.isHexDigit }) else { throw Problem("无效的设备标识") }
         _ = try EndpointId.fromString(s: id)
         self.id = id
         self.name = String((object["name"] as? String ?? "电脑").prefix(36))
-        self.ips = Array((object["ips"] as? [String] ?? []).filter(Self.local).prefix(8))
+        let rawIps = (object["ips"] as? [String] ?? []).filter(Self.local)
+        let v6 = rawIps.filter { $0.hasPrefix("[") }
+        let v4 = rawIps.filter { !$0.hasPrefix("[") }
+        self.ips = Array((v6 + v4).prefix(10))
         let url = object["relay"] as? String ?? ""
         if let u = URL(string: url), u.scheme == "https", let host = u.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")),
            [".iroh.link", ".iroh.network", ".iroh.computer", ".n0.computer"].contains(where: { host.hasSuffix($0) }) {
@@ -75,16 +79,35 @@ struct Device: Codable, Identifiable {
         } else if object["rtc"] as? Bool == true {
             self.platform = "windows"
         }
+        if let rawBridge = object["bridge"] as? String {
+            self.bridge = Bridge.normalize(rawBridge)
+        }
     }
     static func local(_ addr: String) -> Bool {
-        let a = addr.split(separator: ":")
+        let s = addr.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("[") {
+            guard let closeIdx = s.range(of: "]:") else { return false }
+            let host = String(s[s.index(after: s.startIndex)..<closeIdx.lowerBound]).lowercased()
+            let portStr = String(s[closeIdx.upperBound...])
+            guard let port = UInt16(portStr), port > 0, host.contains(":") else { return false }
+            if host == "::1" || host == "::" || host.hasPrefix("fe80:") || host.hasPrefix("ff") { return false }
+            return true
+        }
+        let a = s.split(separator: ":")
         guard a.count == 2, let port = UInt16(a[1]), port > 0 else { return false }
         let p = a[0].split(separator: ".").compactMap { UInt8($0) }
-        return p.count == 4 && (p[0] == 10 || (p[0] == 172 && (16...31).contains(p[1])) || (p[0] == 192 && p[1] == 168))
+        guard p.count == 4 else { return false }
+        if p[0] == 127 || p[0] == 0 || p[0] >= 224 { return false }
+        if p[0] == 169 && p[1] == 254 { return false }
+        if p[0] == 198 && (p[1] == 18 || p[1] == 19) { return false }
+        return true
     }
     var publicInfo: [String: Any] {
         var info: [String: Any] = ["id": id, "name": name, "ips": ips, "relay": relay]
         if let platform, !platform.isEmpty { info["platform"] = platform }
+        if let b = bridge ?? (Bridge.relayBase != Bridge.defaultRelay ? Bridge.relayBase : nil) {
+            info["bridge"] = b
+        }
         return info
     }
 }
@@ -99,7 +122,7 @@ private final class ResultGate<T>: @unchecked Sendable {
     }
 }
 
-func timed<T>(_ seconds: UInt64, _ body: @escaping () async throws -> T) async throws -> T {
+func timed<T>(_ seconds: Double, _ body: @escaping () async throws -> T) async throws -> T {
     try Task.checkCancellation()
     return try await withCheckedThrowingContinuation { continuation in
         let gate = ResultGate(continuation)
@@ -108,7 +131,7 @@ func timed<T>(_ seconds: UInt64, _ body: @escaping () async throws -> T) async t
             catch { gate.finish(.failure(error)) }
         }
         Task {
-            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             gate.finish(.failure(Problem("对方没有响应，请确认设备在线")))
             work.cancel()
         }
@@ -163,14 +186,16 @@ enum Codes {
 
 final class Bridge {
     static let defaultRelay = "https://ppng.io/zd-"
+
+    static func normalize(_ value: String?) -> String? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let u = URL(string: raw), u.scheme == "https", u.host != nil else { return nil }
+        let trimmed = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+        return trimmed.hasSuffix("/zd-") ? trimmed : trimmed + "/zd-"
+    }
+
     static var relayBase: String {
-        if let custom = UserDefaults.standard.string(forKey: "zhidi.relay")?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !custom.isEmpty,
-           let u = URL(string: custom), u.scheme == "https", u.host != nil {
-            let trimmed = custom.hasSuffix("/") ? String(custom.dropLast()) : custom
-            return trimmed.hasSuffix("/zd-") ? trimmed : trimmed + "/zd-"
-        }
-        return defaultRelay
+        normalize(UserDefaults.standard.string(forKey: "zhidi.relay")) ?? defaultRelay
     }
 
     static let http: URLSession = {
@@ -179,10 +204,12 @@ final class Bridge {
         cfg.httpCookieStorage = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.timeoutIntervalForResource = 130
+        cfg.waitsForConnectivity = true
         return URLSession(configuration: cfg, delegate: NoRedirect(), delegateQueue: nil)
     }()
     private let material: Data
     private let dest: String
+    private let preferredBase: String?
     private let sid: Data
     private let server: Bool
     private var tx: Int
@@ -191,9 +218,9 @@ final class Bridge {
     private var buffered = Data()
     private var position = 0
 
-    init(key: Data, dest: String, incoming: Data? = nil) throws {
+    init(key: Data, dest: String, incoming: Data? = nil, base: String? = nil) throws {
         guard key.count == 32 else { throw Problem("需要重新配对") }
-        self.material = key; self.dest = dest
+        self.material = key; self.dest = dest; self.preferredBase = base
         if let incoming {
             guard incoming.count >= 20 && incoming.count <= 17000 else { throw Problem("邀请无效") }
             sid = Data(incoming.prefix(16))
@@ -203,37 +230,61 @@ final class Bridge {
             sid = try Data.randomBytes(16); server = false; tx = -1
         }
     }
-    static func receive(key: Data, dest: String) async throws -> Bridge {
-        let data = try await exchange(key: key, label: "in/" + dest, body: nil, timeout: 105)
-        return try Bridge(key: key, dest: dest, incoming: data)
+    static func receive(key: Data, dest: String, base: String? = nil) async throws -> Bridge {
+        let chosen = base ?? relayBase
+        let data = try await exchange(key: key, label: "in/" + dest, body: nil, timeout: 105, preferred: chosen)
+        return try Bridge(key: key, dest: dest, incoming: data, base: chosen)
     }
-    private static func exchangeOnce(base: String, key: Data, label: String, body: Data?, timeout: TimeInterval) async throws -> Data {
+    private static func exchangeOnce(base: String, key: Data, label: String, body: Data?, timeout: TimeInterval, maxRetries: Int) async throws -> Data {
         guard key.count == 32, let url = URL(string: base + key.mac(label).hex) else { throw Problem("需要重新配对") }
-        var request = URLRequest(url: url, timeoutInterval: timeout)
-        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         let aad = Data(label.utf8)
         let k = SymmetricKey(data: key)
+        var encodedBody: Data? = nil
         if let body {
-            request.httpMethod = "POST"
-            guard let encoded = try AES.GCM.seal(body, using: k, authenticating: aad).combined else { throw Problem("无法保护数据") }
-            request.httpBody = encoded
+            guard let sealed = try AES.GCM.seal(body, using: k, authenticating: aad).combined else { throw Problem("无法保护数据") }
+            encodedBody = sealed
         }
-        let (bytes, res) = try await http.data(for: request)
-        guard (res as? HTTPURLResponse)?.statusCode == 200, bytes.count <= 2_621_440 else { throw Problem("转发服务暂时不可用，请重试") }
-        if body != nil { return Data() }
-        return try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: k, authenticating: aad)
+        var lastError: Error = Problem("转发服务暂时不可用，请重试")
+        for attempt in 0..<maxRetries {
+            try Task.checkCancellation()
+            var request = URLRequest(url: url, timeoutInterval: timeout)
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            if let encodedBody {
+                request.httpMethod = "POST"
+                request.httpBody = encodedBody
+            }
+            do {
+                let (bytes, res) = try await http.data(for: request)
+                guard (res as? HTTPURLResponse)?.statusCode == 200, bytes.count <= 2_621_440 else {
+                    throw Problem("转发服务暂时不可用，请重试")
+                }
+                if body != nil { return Data() }
+                return try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: k, authenticating: aad)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+                if attempt + 1 < maxRetries {
+                    let waitNs = UInt64((0.35 * Double(attempt + 1)) * 1_000_000_000)
+                    try? await Task.sleep(nanoseconds: waitNs)
+                }
+            }
+        }
+        throw lastError
     }
-    static func exchange(key: Data, label: String, body: Data?, timeout: TimeInterval) async throws -> Data {
-        let primary = relayBase
+    static func exchange(key: Data, label: String, body: Data?, timeout: TimeInterval, preferred: String? = nil) async throws -> Data {
+        let primary = preferred ?? relayBase
         if primary == defaultRelay {
-            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout)
+            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout, maxRetries: 4)
         }
         do {
-            return try await exchangeOnce(base: primary, key: key, label: label, body: body, timeout: min(timeout, body != nil ? 12 : timeout))
+            return try await exchangeOnce(base: primary, key: key, label: label, body: body, timeout: min(timeout, body != nil ? 15 : timeout), maxRetries: 2)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             try Task.checkCancellation()
-            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout)
+            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout, maxRetries: 3)
         }
     }
     func write(_ data: Data) async throws {
@@ -245,14 +296,14 @@ final class Bridge {
         let label = tx < 0 ? "in/" + dest : sid.hex + (server ? "/b/" : "/a/") + String(tx)
         let payload = tx < 0 ? sid + outgoing : outgoing
         outgoing = Data(); tx += 1
-        _ = try await Self.exchange(key: material, label: label, body: payload, timeout: tx == 0 ? 22 : 55)
+        _ = try await Self.exchange(key: material, label: label, body: payload, timeout: tx == 0 ? 22 : 55, preferred: preferredBase)
     }
     func read(_ n: Int) async throws -> Data {
         try await flush()
         if position == buffered.count {
             let label = sid.hex + (server ? "/a/" : "/b/") + String(rx)
             rx += 1
-            buffered = try await Self.exchange(key: material, label: label, body: nil, timeout: 60)
+            buffered = try await Self.exchange(key: material, label: label, body: nil, timeout: 60, preferred: preferredBase)
             position = 0
             guard !buffered.isEmpty else { throw Problem("连接中断") }
         }
@@ -277,13 +328,13 @@ final class Channel {
         let id = try EndpointId.fromString(s: peer.id)
         let addr = EndpointAddr(id: id, relayUrl: peer.relay.isEmpty ? nil : peer.relay, addresses: peer.ips)
         do {
-            let c = try await timed(6) { try await ep.connect(addr: addr, alpn: alpn) }
+            let c = try await timed(3.5) { try await ep.connect(addr: addr, alpn: alpn) }
             guard c.remoteId() == id else { throw Problem("设备标识不匹配") }
             return Channel(c, try await c.openBi())
         } catch {
             try Task.checkCancellation()
             guard let k = peer.key else { throw error }
-            return Channel(try Bridge(key: k, dest: peer.id))
+            return Channel(try Bridge(key: k, dest: peer.id, base: peer.bridge ?? Bridge.relayBase))
         }
     }
     func write(_ data: Data) async throws {

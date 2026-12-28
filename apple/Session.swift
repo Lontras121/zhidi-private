@@ -37,6 +37,13 @@ final class Session: ObservableObject {
     @Published var prompt: PendingPrompt?
     @Published var activeInvite: ActiveInvite?
     @Published var pairedCount = 0
+    @Published var completedNotice: String?
+
+    private func keepAwake(_ on: Bool) {
+        #if !SHARE_EXTENSION
+        UIApplication.shared.isIdleTimerDisabled = on
+        #endif
+    }
 
     func setInbox(_ url: URL?) {
         do {
@@ -67,10 +74,13 @@ final class Session: ObservableObject {
 
     private func myPublicInfo() -> [String: Any] {
         guard let ep, let p = profile else { return [:] }
+        let usable = ep.addr().directAddresses().filter(Device.local)
+        let v6 = usable.filter { $0.hasPrefix("[") }
+        let v4 = usable.filter { !$0.hasPrefix("[") }
         return Device(
             id: ep.id().description,
             name: p.name,
-            ips: ep.addr().directAddresses().filter(Device.local),
+            ips: Array((v6 + v4).prefix(10)),
             relay: ep.addr().relayUrl() ?? "",
             platform: currentPlatform
         ).publicInfo
@@ -252,7 +262,7 @@ final class Session: ObservableObject {
             guard inflight.insert(id).inserted else { throw Problem("正在接收同名文件") }
             defer { inflight.remove(id) }
             let path = try await Transfer.receive(ch, peer: peer, header: header, update: meter())
-            reloadFiles(); status = "已校验并保存 · " + path.lastPathComponent; progress = 1
+            reloadFiles(); progress = 0; status = "已保存 · " + path.lastPathComponent; completedNotice = "已保存 · " + path.lastPathComponent
         } catch {
             try? await ch.packet(["error": error.localizedDescription])
             try? await ch.finish()
@@ -391,6 +401,10 @@ final class Session: ObservableObject {
                 pc.contact = confirmed
             }
             pc.key = key.mac("bind/" + myId + "/" + pc.id)
+            if pc.bridge == nil { pc.bridge = device.bridge }
+            if let inherited = pc.bridge, UserDefaults.standard.string(forKey: "zhidi.relay")?.isEmpty ?? true {
+                UserDefaults.standard.set(inherited.replacingOccurrences(of: "/zd-", with: ""), forKey: "zhidi.relay")
+            }
             p.peers.removeAll { $0.id == pc.id }; p.peers.append(pc)
             try Vault.write(p); profile = p; peers = p.peers
             watchers.removeValue(forKey: pc.id)?.cancel()
@@ -402,8 +416,10 @@ final class Session: ObservableObject {
 
     func send(to peer: Device, finished: @escaping () -> Void = {}) {
         guard !queue.isEmpty, let ep, !busy else { return }
-        busy = true; progress = 0; errorText = nil; status = "正在连接 · " + peer.displayName
+        busy = true; progress = 0; errorText = nil; completedNotice = nil; status = "正在连接 · " + peer.displayName
+        keepAwake(true)
         job = Task {
+            defer { keepAwake(false) }
             do {
                 while let file = queue.first {
                     try Task.checkCancellation()
@@ -411,9 +427,9 @@ final class Session: ObservableObject {
                     if queue.first?.id == file.id { queue.removeFirst() }
                     file.discard()
                 }
-                progress = 1; status = "已送达 · " + peer.displayName; busy = false; finished()
-            } catch is CancellationError { status = "已取消"; busy = false }
-            catch { fail(error) }
+                progress = 0; status = "已送达 · " + peer.displayName; completedNotice = "已送达 · " + peer.displayName; busy = false; finished()
+            } catch is CancellationError { progress = 0; status = "已取消"; busy = false }
+            catch { progress = 0; fail(error) }
         }
     }
 }

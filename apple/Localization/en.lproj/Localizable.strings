@@ -69,3 +69,16 @@
 "移除配对" = "Remove pairing";
 "自定义中继（可选）" = "Custom relay (optional)";
 "留空使用默认公共中继；填写自建地址后若不可达会自动回退。" = "Leave blank for the default public relay. Auto-falls back if unreachable.";
+"照片视频" = "Photos";
+"选取文件" = "Files";
+"添加我的设备" = "Add my device";
+"还没有配对设备" = "No paired devices yet";
+"首次分享请先添加电脑" = "Add a computer first";
+"在电脑打开直递点「添加设备」，扫码即可配对。" = "Open Zhidi on PC, tap Add device, and scan the QR code.";
+"点按选文件发给这台电脑" = "Tap to pick & send";
+"已配对 · 点按发送" = "Paired · Tap to send";
+"Android · 点按发送" = "Android · Tap to send";
+"iPadOS · 点按发送" = "iPadOS · Tap to send";
+"选择要发送的内容" = "Choose what to send";
+"收到的文件会保存在这里，接收时请保持应用打开。" = "Received files appear here. Keep Zhidi open while receiving.";
+"取消" = "Cancel";

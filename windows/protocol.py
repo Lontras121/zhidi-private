@@ -130,38 +130,55 @@ def route(c):
     return "连接中"
 
 
+FAKE_NET = ipaddress.ip_network("198.18.0.0/15")
+
+
+def usable_addr(addr):
+    try:
+        s = str(addr).strip()
+        if s.startswith("["):
+            host, port = s[1:].split("]:", 1)
+            p = int(port)
+            if not 0 < p < 65536:
+                return None
+            ip = ipaddress.IPv6Address(host)
+            if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+                return None
+            return f"[{ip}]:{p}"
+        host, port = s.rsplit(":", 1)
+        p = int(port)
+        if not 0 < p < 65536:
+            return None
+        ip = ipaddress.IPv4Address(host)
+        if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip in FAKE_NET:
+            return None
+        return f"{ip}:{p}"
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
 def hints(ep):
     ad = ep.addr()
-    valid = []
+    v6, v4 = [], []
     for addr in ad.direct_addresses():
-        try:
-            host, port = addr.rsplit(":", 1)
-            ip = ipaddress.ip_address(host.strip("[]"))
-            if ip.version == 4 and not (
-                ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified
-            ):
-                valid.append(addr)
-        except ValueError:
-            pass
-    return {"id": str(ep.id()), "ips": valid[:8], "relay": ad.relay_url() or ""}
+        norm = usable_addr(addr)
+        if not norm:
+            continue
+        if norm.startswith("["):
+            v6.append(norm)
+        else:
+            v4.append(norm)
+    return {"id": str(ep.id()), "ips": (v6 + v4)[:10], "relay": ad.relay_url() or ""}
 
 
 def peerinfo(o):
     if not isinstance(o, dict) or not re.fullmatch("[a-f0-9]{64}", str(o.get("id", ""))):
         raise TransferError("无法辨认设备码")
     ips = []
-    for s in o.get("ips", [])[:8]:
-        try:
-            host, port = s.rsplit(":", 1)
-            ip = ipaddress.IPv4Address(host)
-            if (
-                0 < int(port) < 65536
-                and ip.is_private
-                and not any((ip.is_loopback, ip.is_link_local, ip.is_multicast, ip.is_unspecified))
-            ):
-                ips.append(str(ip) + ":" + str(int(port)))
-        except (ValueError, TypeError, AttributeError):
-            pass
+    for s in o.get("ips", [])[:12]:
+        norm = usable_addr(s)
+        if norm and norm not in ips:
+            ips.append(norm)
     relay = o.get("relay") or ""
     u = urlparse(relay)
     if not (
@@ -174,10 +191,17 @@ def peerinfo(o):
         and not u.password
     ):
         relay = ""
+    bridge_url = ""
+    raw_bridge = str(o.get("bridge") or "").strip().rstrip("/")
+    if raw_bridge:
+        bu = urlparse(raw_bridge)
+        if bu.scheme == "https" and bu.hostname and not bu.username and not bu.password:
+            bridge_url = raw_bridge + ("" if raw_bridge.endswith("/zd-") else "/zd-")
     return {
         "id": o["id"], "name": label(o.get("name", "设备")),
         "ips": ips, "relay": relay, "rtc": o.get("rtc") is True,
-        "platform": o.get("platform") if o.get("platform") in ("android", "ios", "ipad") else "",
+        "bridge": bridge_url,
+        "platform": o.get("platform") if o.get("platform") in ("android", "ios", "ipad", "ipados", "windows") else "",
     }
 
 

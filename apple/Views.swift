@@ -10,9 +10,10 @@ import CodeScanner
 #endif
 
 extension Color {
-    static let brand = Color(red: 0.024, green: 0.455, blue: 0.910)
-    static let ice = Color(red: 0.961, green: 0.969, blue: 0.984)
-    static let sky = Color(red: 0.906, green: 0.949, blue: 1.0)
+    static let brand = Color(red: 0.0, green: 0.478, blue: 1.0)
+    static let ice = Color(red: 0.949, green: 0.957, blue: 0.973)
+    static let sky = Color(red: 0.902, green: 0.949, blue: 1.0)
+    static let okGreen = Color(red: 0.145, green: 0.678, blue: 0.376)
 }
 
 private func makeQRImage(_ text: String) -> UIImage? {
@@ -41,9 +42,18 @@ struct AccountPanel: View {
             Form {
                 if let acc = session.account {
                     Section {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(acc.name).font(.title3.bold())
-                            Text("ID " + String(acc.id.prefix(12))).font(.footnote).foregroundStyle(.secondary)
+                        HStack(spacing: 14) {
+                            Text(String(acc.name.prefix(1)))
+                                .font(.title2.bold())
+                                .foregroundStyle(Color.brand)
+                                .frame(width: 48, height: 48)
+                                .background(Color.sky, in: Circle())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(acc.name).font(.headline)
+                                Text("ID " + String(acc.id.prefix(12)))
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
                         }.padding(.vertical, 4)
                         Button {
                             dismiss()
@@ -209,11 +219,21 @@ struct PairPanel: View {
 private func deviceIcon(_ peer: Device) -> String {
     if peer.contact != nil { return "person.crop.circle.fill" }
     let p = (peer.platform ?? "").lowercased()
-    if p == "windows" || p == "pc" { return "desktopcomputer" }
+    if p == "windows" || p == "pc" { return "laptopcomputer" }
     if p == "ipados" || peer.name.lowercased().contains("pad") { return "ipad" }
     if p == "android" { return "smartphone" }
     if p == "ios" { return "iphone" }
-    return "desktopcomputer"
+    return "laptopcomputer"
+}
+
+private func platformCaption(_ peer: Device, hasQueue: Bool) -> String {
+    if hasQueue { return "点按发送" }
+    if let c = peer.contact { return "ID " + String(c.id.prefix(8)) }
+    let p = (peer.platform ?? "").lowercased()
+    if p == "windows" || p == "pc" { return "点按选文件发给这台电脑" }
+    if p == "android" { return "Android · 点按发送" }
+    if p == "ipados" { return "iPadOS · 点按发送" }
+    return "已配对 · 点按发送"
 }
 
 struct SendingView: View {
@@ -222,73 +242,169 @@ struct SendingView: View {
     @State private var pairFriend = false
     @State private var showAccount = false
     var preparing = false
+    var onPickForPeer: ((Device) -> Void)? = nil
     var finished: () -> Void = {}
 
     private var ownPeers: [Device] { session.peers.filter { $0.contact == nil } }
     private var friendPeers: [Device] { session.peers.filter { $0.contact != nil } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
+            // Selected files banner
             if let file = session.queue.first {
-                HStack(spacing: 13) {
-                    Image(systemName: "doc.fill").font(.title2).foregroundStyle(Color.brand)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(file.name).font(.headline).lineLimit(2).truncationMode(.middle)
+                HStack(spacing: 12) {
+                    Image(systemName: "doc.fill")
+                        .font(.title3)
+                        .foregroundStyle(Color.brand)
+                        .frame(width: 40, height: 40)
+                        .background(Color.sky, in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(file.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                         Text("\(session.queue.count) 个文件 · " + ByteCountFormatter.string(fromByteCount: session.queue.reduce(Int64(0)) { $0 + $1.size }, countStyle: .file))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if !session.extensionMode && !session.busy {
                         Button { session.queue.forEach { $0.discard() }; session.queue = [] } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.tertiary)
                         }.accessibilityLabel("清空")
                     }
                 }
-                .padding()
+                .padding(14)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+                .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
+            }
+
+            if preparing {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("正在读取分享的文件…").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.black.opacity(0.06), lineWidth: 1))
             }
-            if preparing { ProgressView("正在读取分享的文件…") }
-            if !session.ready && session.errorText != nil { Button("重新连接") { Task { await session.start() } } }
-            if session.busy || session.progress > 0 { ProgressView(value: session.progress).tint(.brand) }
-            if let e = session.errorText { Text(e).font(.callout).foregroundStyle(.red) }
-            else { Text(session.status).font(.subheadline).foregroundStyle(.secondary).lineLimit(3) }
-            if session.busy { Button("取消发送", role: .cancel) { session.cancel() } }
 
-            HStack {
-                Text("我的设备").font(.title3.bold())
-                Spacer()
-                Button {
-                    session.errorText = nil; pairFriend = false; showPair = true
-                } label: { Label("添加", systemImage: "plus") }
-                .disabled(!session.ready || session.busy)
-            }
-            if ownPeers.isEmpty && friendPeers.isEmpty {
-                Text(session.extensionMode
-                     ? "首次分享请先添加电脑。若系统将主程序与分享菜单隔离，可在这里单独配对，文件会保留在本页。"
-                     : "打开电脑上的直递，点击「添加设备」，用这台设备扫描二维码或输入短码。")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            ForEach(ownPeers) { peer in peerCard(peer) }
-
-            if !session.extensionMode || !friendPeers.isEmpty {
-                HStack {
-                    Text("亲友").font(.title3.bold())
+            // Live transfer progress card (only while actively sending/receiving)
+            if session.busy || session.progress > 0 {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(session.status)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Text("\(Int(session.progress * 100))%")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(Color.brand)
+                    }
+                    ProgressView(value: session.progress).tint(.brand)
+                    if session.busy {
+                        HStack {
+                            Spacer()
+                            Button("取消发送", role: .cancel) { session.cancel() }
+                                .font(.caption.weight(.medium))
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+                .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
+            } else if let error = session.errorText {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
+                    Text(error).font(.footnote).foregroundStyle(.red)
                     Spacer()
+                    if !session.ready {
+                        Button("重新连接") { Task { await session.start() } }.font(.footnote.weight(.semibold))
+                    }
+                }
+                .padding(12)
+                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+            } else if let notice = session.completedNotice {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.okGreen)
+                    Text(notice).font(.footnote.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                    Spacer()
+                    Button { session.completedNotice = nil } label: {
+                        Image(systemName: "xmark").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.okGreen.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+            }
+
+            // My Devices header
+            HStack {
+                Text("我的设备").font(.headline)
+                Spacer()
+                Menu {
+                    Button {
+                        session.errorText = nil; pairFriend = false; showPair = true
+                    } label: { Label("添加我的设备", systemImage: "laptopcomputer.and.iphone") }
                     if !session.extensionMode {
                         Button {
                             session.errorText = nil
                             if session.account == nil { showAccount = true }
                             else { pairFriend = true; showPair = true }
                         } label: { Label("邀请亲友", systemImage: "person.badge.plus") }
-                        .disabled(!session.ready || session.busy)
                     }
-                }.padding(.top, 4)
-                ForEach(friendPeers) { peer in peerCard(peer) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                        Text("添加")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.brand)
+                }
+                .disabled(!session.ready || session.busy)
+            }
+            .padding(.top, 2)
+
+            if ownPeers.isEmpty && friendPeers.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "laptopcomputer.and.iphone")
+                        .font(.system(size: 36))
+                        .foregroundStyle(Color.brand)
+                    Text(session.extensionMode ? "首次分享请先添加电脑" : "还没有配对设备")
+                        .font(.subheadline.weight(.semibold))
+                    Text("在电脑打开直递点「添加设备」，扫码即可配对。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button {
+                        session.errorText = nil; pairFriend = false; showPair = true
+                    } label: {
+                        Text("添加设备")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 9)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .clipShape(Capsule())
+                    .disabled(!session.ready || session.busy)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 26)
+                .padding(.horizontal, 16)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
+                .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
+            } else {
+                VStack(spacing: 10) {
+                    ForEach(ownPeers) { peer in peerCard(peer) }
+                }
             }
 
-            if !session.peers.isEmpty {
-                Text("优先直连。连接受限时通过公共服务加密转发，请保持发送页面打开。").font(.caption).foregroundStyle(.secondary)
+            if !friendPeers.isEmpty {
+                HStack {
+                    Text("亲友").font(.headline)
+                    Spacer()
+                }
+                .padding(.top, 4)
+                VStack(spacing: 10) {
+                    ForEach(friendPeers) { peer in peerCard(peer) }
+                }
             }
         }
         .sheet(isPresented: $showPair) { PairPanel(session: session, camera: !session.extensionMode, friend: pairFriend) }
@@ -302,32 +418,42 @@ struct SendingView: View {
 
     @ViewBuilder
     private func peerCard(_ peer: Device) -> some View {
+        let canTapDirectly = !session.extensionMode && onPickForPeer != nil
+        let isDisabled = preparing || !session.ready || session.busy || (session.queue.isEmpty && !canTapDirectly)
         Button {
-            session.send(to: peer, finished: finished)
+            if session.queue.isEmpty {
+                onPickForPeer?(peer)
+            } else {
+                session.send(to: peer, finished: finished)
+            }
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: deviceIcon(peer))
-                    .font(.title2)
+                    .font(.title3)
                     .foregroundStyle(Color.brand)
-                    .frame(width: 40, height: 40)
-                    .background(Color.sky, in: RoundedRectangle(cornerRadius: 12))
+                    .frame(width: 44, height: 44)
+                    .background(Color.sky, in: RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(peer.displayName).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                    if let c = peer.contact {
-                        Text("ID " + String(c.id.prefix(10))).font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text(session.queue.isEmpty ? "已配对" : "点按发送").font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text(peer.displayName)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(platformCaption(peer, hasQueue: !session.queue.isEmpty))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "paperplane.fill").font(.body).foregroundStyle(Color.brand)
+                Image(systemName: session.queue.isEmpty ? "plus.circle.fill" : "arrow.up.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color.brand)
             }
             .padding(14)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.black.opacity(0.06), lineWidth: 1))
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
+            .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
         }
         .buttonStyle(.plain)
-        .disabled(preparing || session.queue.isEmpty || !session.ready || session.busy)
+        .disabled(isDisabled)
         .contextMenu { Button("移除配对", role: .destructive) { session.forget(peer) } }
     }
 }

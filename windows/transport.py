@@ -172,7 +172,10 @@ class Node:
         await self.ep.close()
 
     def identity(self):
-        return dict(hints(self.ep), name=self.name, rtc=True)
+        info = dict(hints(self.ep), name=self.name, rtc=True, platform="windows")
+        if bridge.RELAY != bridge.DEFAULT_RELAY:
+            info["bridge"] = bridge.RELAY
+        return info
 
     def stop_code(self):
         old = self.listeners.pop("_code", None)
@@ -199,12 +202,15 @@ class Node:
     def start_listener(self, pid, key, pairing=False):
         if self.local:
             return
-        old = self.listeners.get(pid)
-        if old and not old.done():
-            old.cancel()
-        self.listeners[pid] = self.track(self.wait_pipe(pid, key, pairing))
+        for suffix in ("", "::default"):
+            old = self.listeners.pop(pid + suffix, None)
+            if old and not old.done():
+                old.cancel()
+        self.listeners[pid] = self.track(self.wait_pipe(pid, key, pairing, bridge.RELAY))
+        if bridge.RELAY != bridge.DEFAULT_RELAY:
+            self.listeners[pid + "::default"] = self.track(self.wait_pipe(pid, key, pairing, bridge.DEFAULT_RELAY))
 
-    async def wait_pipe(self, pid, key, pairing):
+    async def wait_pipe(self, pid, key, pairing, base):
         seen = []
         errors = 0
         while True:
@@ -213,7 +219,7 @@ class Node:
             if not pairing and pid not in self.peers:
                 return
             try:
-                p = await Pipe.listen(key, self.id)
+                p = await Pipe.listen(key, self.id, base=base)
                 if p.sid in seen:
                     continue
                 seen = (seen + [p.sid])[-128:]
@@ -323,9 +329,10 @@ class Node:
         if host:
             self.ticket = ""
             self.stop_code()
-            listen = self.listeners.pop("_invite", None)
-            if listen:
-                listen.cancel()
+            for suffix in ("", "::default"):
+                listen = self.listeners.pop("_invite" + suffix, None)
+                if listen:
+                    listen.cancel()
         other["key"] = b64(shared)
         self.peers[other["id"]] = other
         self.persist()
@@ -334,7 +341,7 @@ class Node:
 
     async def connect(self, p):
         try:
-            timeout = 12 if self.local else 3.5 if p.get("rtc") else 6
+            timeout = 10 if self.local else 3.5
             conn = await asyncio.wait_for(self.ep.connect(myaddr(p), ALPN), timeout)
         except Exception:
             if self.local or not p.get("key"):
@@ -657,9 +664,10 @@ class Node:
             elif op == "dismiss":
                 self.stop_code()
                 self.ticket = ""
-                wait = self.listeners.pop("_invite", None)
-                if wait:
-                    wait.cancel()
+                for suffix in ("", "::default"):
+                    wait = self.listeners.pop("_invite" + suffix, None)
+                    if wait:
+                        wait.cancel()
             elif op == "pair":
                 code = msg["code"].strip()
                 if not code.startswith((PREFIX, people.FRIEND)):
@@ -667,9 +675,10 @@ class Node:
                 await self.pair(code, msg.get("friend") is True)
             elif op == "forget":
                 self.peers.pop(msg["id"], None)
-                old = self.listeners.pop(msg["id"], None)
-                if old:
-                    old.cancel()
+                for suffix in ("", "::default"):
+                    old = self.listeners.pop(msg["id"] + suffix, None)
+                    if old:
+                        old.cancel()
                 self.persist()
                 self.state()
             elif op == "rename":

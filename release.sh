@@ -26,7 +26,18 @@ fi
 verify_ipa
 unzip -tq "out/$ipa"
 unzip -tq out/Zhidi-Windows-x64.zip
-(cd out && sha256sum Zhidi-Windows-x64.zip "$ipa" > SHA256SUMS.txt)
+assets=(out/Zhidi-Windows-x64.zip "out/$ipa")
+android_run=$(gh run list --workflow android.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty' || true)
+if [[ -n "$android_run" ]]; then
+    if gh run download "$android_run" --name Zhidi-Android-debug --dir android-artifact; then
+        apk_src=$(find android-artifact -name '*.apk' -type f | head -n 1)
+        if [[ -n "$apk_src" ]]; then
+            cp "$apk_src" out/Zhidi-Android-debug.apk
+            assets+=(out/Zhidi-Android-debug.apk)
+        fi
+    fi
+fi
+(cd out && sha256sum Zhidi-Windows-x64.zip "$ipa" $( [[ -f Zhidi-Android-debug.apk ]] && echo Zhidi-Android-debug.apk ) > SHA256SUMS.txt)
 awk '/^## / { n++ } n==1 { print }' CHANGELOG.md > notes.md
 gh release create "$tag" --target "$GITHUB_SHA" --latest --title "直递 $tag" --notes-file notes.md \
-    out/Zhidi-Windows-x64.zip "out/$ipa" out/SHA256SUMS.txt
+    "${assets[@]}" out/SHA256SUMS.txt

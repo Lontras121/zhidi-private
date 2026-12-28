@@ -33,6 +33,7 @@ struct AccountPanel: View {
     @State private var recovery = ""
     @State private var restoreMode = false
     @State private var showRecovery = false
+    @AppStorage("zhidi.relay") private var customRelay = ""
     @Environment(\.dismiss) var dismiss
 
     var body: some View {
@@ -86,6 +87,16 @@ struct AccountPanel: View {
                 }
                 if let error = session.errorText {
                     Section { Text(error).foregroundStyle(.red) }
+                }
+                Section {
+                    TextField("https://relay.example.com", text: $customRelay)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                } header: {
+                    Text("自定义中继（可选）")
+                } footer: {
+                    Text("留空使用默认公共中继；填写自建地址后若不可达会自动回退。")
                 }
             }
             .navigationTitle("我的账号").navigationBarTitleDisplayMode(.inline)

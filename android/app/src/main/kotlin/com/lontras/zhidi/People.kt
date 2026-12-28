@@ -45,6 +45,8 @@ private fun Sheet(title: String, close: ()->Unit, secure: Boolean=false, closeTe
 @Composable
 fun AccountSheet(app:ZhidiApp, account:Contact?, close:()->Unit, invite:()->Unit) {
     val language by app.language.collectAsState()
+    val savedRelay by app.customRelay.collectAsState()
+    var relayInput by remember(savedRelay) { mutableStateOf(savedRelay) }
     var name by remember { mutableStateOf("") }
     var recovery by remember { mutableStateOf("") }
     var restore by remember { mutableStateOf(false) }
@@ -81,6 +83,13 @@ fun AccountSheet(app:ZhidiApp, account:Contact?, close:()->Unit, invite:()->Unit
                 Text(tr(language,"keep_private"),color=MaterialTheme.colorScheme.error,fontSize=13.sp)
                 SelectionContainer { Text(app.recovery(),fontFamily=FontFamily.Monospace,fontSize=13.sp) }
             }
+        }
+        HorizontalDivider(Modifier.padding(vertical=4.dp))
+        Text(tr(language,"custom_relay"),fontWeight=FontWeight.Medium)
+        OutlinedTextField(relayInput,{relayInput=it.take(200)},label={Text("https://relay.example.com")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        Text(tr(language,"custom_relay_hint"),color=Muted,fontSize=12.sp)
+        if (relayInput.trim() != savedRelay) {
+            Button(onClick={app.updateRelay(relayInput)},modifier=Modifier.fillMaxWidth()) { Text(tr(language,"save_relay")) }
         }
     }
 }

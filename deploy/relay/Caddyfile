@@ -1,0 +1,5 @@
+{$RELAY_DOMAIN} {
+    reverse_proxy piping-server:8080 {
+        flush_interval -1
+    }
+}

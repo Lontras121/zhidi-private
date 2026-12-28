@@ -207,8 +207,8 @@ final class Bridge {
         let data = try await exchange(key: key, label: "in/" + dest, body: nil, timeout: 105)
         return try Bridge(key: key, dest: dest, incoming: data)
     }
-    static func exchange(key: Data, label: String, body: Data?, timeout: TimeInterval) async throws -> Data {
-        guard key.count == 32, let url = URL(string: relayBase + key.mac(label).hex) else { throw Problem("需要重新配对") }
+    private static func exchangeOnce(base: String, key: Data, label: String, body: Data?, timeout: TimeInterval) async throws -> Data {
+        guard key.count == 32, let url = URL(string: base + key.mac(label).hex) else { throw Problem("需要重新配对") }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
@@ -223,6 +223,18 @@ final class Bridge {
         guard (res as? HTTPURLResponse)?.statusCode == 200, bytes.count <= 2_621_440 else { throw Problem("转发服务暂时不可用，请重试") }
         if body != nil { return Data() }
         return try AES.GCM.open(AES.GCM.SealedBox(combined: bytes), using: k, authenticating: aad)
+    }
+    static func exchange(key: Data, label: String, body: Data?, timeout: TimeInterval) async throws -> Data {
+        let primary = relayBase
+        if primary == defaultRelay {
+            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout)
+        }
+        do {
+            return try await exchangeOnce(base: primary, key: key, label: label, body: body, timeout: min(timeout, body != nil ? 12 : timeout))
+        } catch {
+            try Task.checkCancellation()
+            return try await exchangeOnce(base: defaultRelay, key: key, label: label, body: body, timeout: timeout)
+        }
     }
     func write(_ data: Data) async throws {
         outgoing.append(data)

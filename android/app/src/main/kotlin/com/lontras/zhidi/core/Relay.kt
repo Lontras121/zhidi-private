@@ -58,9 +58,9 @@ fun setRelay(custom: String?) {
 }
 
 // The path is derived from a shared secret; no key or file name is placed in a URL.
-private suspend fun exchange(key: ByteArray, label: String, plain: ByteArray? = null, seconds: Int=55): ByteArray {
+private suspend fun exchangeOnce(base: String, key: ByteArray, label: String, plain: ByteArray?, seconds: Int, maxAttempts: Int): ByteArray {
     require(key.size==32)
-    val url = relayBase+key.mac(label).hex()
+    val url = base+key.mac(label).hex()
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     val secret = SecretKeySpec(key,"AES")
     val post = plain?.let {
@@ -73,7 +73,7 @@ private suspend fun exchange(key: ByteArray, label: String, plain: ByteArray? = 
         var attempt = 0
         while (true) {
             try { return@withTimeout request(url,post) }
-            catch (e: IOException) { if (++attempt>=4) throw e; delay(400L*attempt) }
+            catch (e: IOException) { if (++attempt>=maxAttempts) throw e; delay(400L*attempt) }
         }
         @Suppress("UNREACHABLE_CODE")
         byteArrayOf()
@@ -83,6 +83,16 @@ private suspend fun exchange(key: ByteArray, label: String, plain: ByteArray? = 
     cipher.init(Cipher.DECRYPT_MODE,secret,GCMParameterSpec(128,data,0,12))
     cipher.updateAAD(label.toByteArray())
     return cipher.doFinal(data,12,data.size-12)
+}
+
+private suspend fun exchange(key: ByteArray, label: String, plain: ByteArray? = null, seconds: Int=55): ByteArray {
+    val primary = relayBase
+    if (primary == DEFAULT_RELAY) return exchangeOnce(DEFAULT_RELAY, key, label, plain, seconds, 4)
+    return try {
+        exchangeOnce(primary, key, label, plain, if (plain != null) minOf(seconds, 12) else seconds, 2)
+    } catch (_: IOException) {
+        exchangeOnce(DEFAULT_RELAY, key, label, plain, seconds, 4)
+    }
 }
 
 object Codes {

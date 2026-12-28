@@ -14,7 +14,7 @@ public partial class MainWindow {
     readonly string preferences=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"),"Zhidi","quick-send.json");
     ExplorerShortcut hotkey;
     Shortcut shortcut=new Shortcut();
-    string pinned="";
+    string pinned="", customRelay="";
 
     void EnableQuickSend() {
         try {
@@ -24,18 +24,21 @@ public partial class MainWindow {
                 if (options.ContainsKey("target")) pinned=options["target"] ?? "";
                 if (options.ContainsKey("autoUpdate")) autoUpdate=String.Equals(options["autoUpdate"],"True",StringComparison.OrdinalIgnoreCase);
                 if (options.ContainsKey("language")) L.Set(options["language"]);
+                if (options.ContainsKey("relay")) customRelay=(options["relay"] ?? "").Trim();
             }
         } catch (Exception) { message.Text=L.T("快捷设置读取失败，已恢复默认键","Could not load preferences; restored defaults"); }
         hotkey=new ExplorerShortcut(this,shortcut,QuickSend,()=>Notify(L.T("快捷键已被占用，请在设置中更换。","Shortcut is already in use; change it in Settings.")));
         ApplyLanguage();
+        if (customRelay.Length>0) Post(new {cmd="relay",url=customRelay});
     }
     void SaveQuick(Shortcut key,string target) {
         Directory.CreateDirectory(Path.GetDirectoryName(preferences));
-        File.WriteAllText(preferences,json.Serialize(new {key=key.Label,target=target,autoUpdate=autoUpdate.ToString(),language=L.Code}));
+        File.WriteAllText(preferences,json.Serialize(new {key=key.Label,target=target,autoUpdate=autoUpdate.ToString(),language=L.Code,relay=customRelay}));
         shortcut=key;
         pinned=target;
         if (hotkey!=null) hotkey.Set(key);
         ApplyLanguage();
+        Post(new {cmd="relay",url=customRelay});
     }
     string QuickTarget() {
         if (pinned.Length>0) return peerNames.ContainsKey(pinned) ? pinned : null;
@@ -99,7 +102,7 @@ public partial class MainWindow {
         return button;
     }
     void OpenSettings() {
-        var w=Dialog(L.T("设置","Settings"),456,496);
+        var w=Dialog(L.T("设置","Settings"),456,576);
         var panel=new StackPanel { Margin=new Thickness(24,20,24,16) };
         w.MaxHeight=SystemParameters.WorkArea.Height-20;
         w.Content=new ScrollViewer { Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
@@ -131,6 +134,17 @@ public partial class MainWindow {
         var langCodes=new[]{"zh","en"};
         var langLabels=new[]{"中文","English"};
         options.Children.Add(Choice(L.T("语言 / Language","Language"),langLabels,L.En ? 1 : 0,i=>chosenLang=langCodes[i]));
+        options.Children.Add(new Border {Height=1,Margin=new Thickness(12,0,12,0),Background=Brush("#ECEEF2")});
+        var relayPanel=new StackPanel { Margin=new Thickness(13,10,13,10) };
+        relayPanel.Children.Add(LabelText(L.T("自定义中继（可选）","Custom relay (optional)"),14,Ink,true));
+        var relayBox=new TextBox { Text=customRelay, Height=32, FontSize=13, Padding=new Thickness(8,5,8,5), Margin=new Thickness(0,6,0,0),
+            ToolTip=L.T("如 https://relay.example.com，留空使用公共中继，不可达时自动回退","e.g. https://relay.example.com; leave blank for default, auto-falls back if unreachable") };
+        relayPanel.Children.Add(relayBox);
+        var relayNote=LabelText(L.T("留空默认公共中继；填写自建地址后若不可达自动回退。","Blank uses default relay; auto-falls back if custom relay is unreachable."),11,Muted);
+        relayNote.Margin=new Thickness(0,4,0,0);
+        relayNote.TextWrapping=TextWrapping.Wrap;
+        relayPanel.Children.Add(relayNote);
+        options.Children.Add(relayPanel);
         Append(panel,block,16);
         var note=LabelText(L.T("选定目标后，发送前不再询问。其他应用的按键保持原样。","Once set, files send directly without prompting. Other apps keep their shortcuts."),12,Muted);
         note.TextWrapping=TextWrapping.Wrap;
@@ -149,7 +163,13 @@ public partial class MainWindow {
         update.Children.Add(LabelText(L.T("直递   ","Zhidi   ")+VersionLabel,13,Muted));
         Append(panel,update,8);
         var save=ActionButton(L.T("完成","Done"),()=>{
-            try { autoUpdate=updates.IsChecked==true; L.Set(chosenLang); SaveQuick(new Shortcut(shortcutBox.Text),target); w.Close(); }
+            try {
+                string r = relayBox.Text.Trim();
+                if (r.Length > 0 && !r.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException(L.T("自定义中继需以 https:// 开头", "Custom relay must start with https://"));
+                customRelay = r;
+                autoUpdate=updates.IsChecked==true; L.Set(chosenLang); SaveQuick(new Shortcut(shortcutBox.Text),target); w.Close();
+            }
             catch (ArgumentException ex) { Notify(ex.Message); shortcutBox.Focus(); shortcutBox.SelectAll(); }
         },true);
         save.IsDefault=true;

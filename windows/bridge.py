@@ -59,11 +59,11 @@ def unseal(key, label, data):
     return g.decrypt_and_verify(data[12:-16], data[-16:])
 
 
-def exchange(url, data, timeout):
+def exchange(url, data, timeout, trials=5):
     end = time.monotonic() + timeout
     parts = urllib.parse.urlsplit(url)
-    for trial in range(5):
-        cn = http.client.HTTPSConnection(parts.hostname, timeout=min(6, max(1, end - time.monotonic())))
+    for trial in range(trials):
+        cn = http.client.HTTPSConnection(parts.hostname, parts.port or 443, timeout=min(5, max(1, end - time.monotonic())))
         try:
             cn.connect()
             cn.sock.settimeout(max(1, end - time.monotonic()))
@@ -84,12 +84,48 @@ def exchange(url, data, timeout):
             if len(body) > MAX_PAGE:
                 raise ValueError("oversize")
             return body
-        except (OSError, http.client.HTTPException):
-            if trial == 4 or end - time.monotonic() < 1:
+        except (OSError, http.client.HTTPException, ConnectionError):
+            if trial == trials - 1 or end - time.monotonic() < 1:
                 raise
             time.sleep(0.25 + trial * 0.35)
         finally:
             cn.close()
+
+
+def exchange_auto(key, label, data, timeout):
+    primary = topic(key, label, RELAY)
+    if RELAY == DEFAULT_RELAY:
+        return exchange(primary, data, timeout)
+    try:
+        return exchange(primary, data, min(timeout, 12 if data is not None else timeout), trials=2)
+    except (OSError, http.client.HTTPException, ConnectionError):
+        return exchange(topic(key, label, DEFAULT_RELAY), data, timeout)
+
+
+async def task_label(key, label, body=None, timeout=50):
+    loop = asyncio.get_running_loop()
+    f = loop.create_future()
+
+    def done(out):
+        if f.done():
+            return
+        if isinstance(out, Exception):
+            f.set_exception(out)
+        else:
+            f.set_result(out)
+
+    def worker():
+        try:
+            v = exchange_auto(key, label, body, timeout)
+        except Exception as e:
+            v = e
+        try:
+            loop.call_soon_threadsafe(done, v)
+        except RuntimeError:
+            pass
+
+    threading.Thread(target=worker, daemon=True).start()
+    return await asyncio.wait_for(f, timeout + 2)
 
 
 async def task(url, body=None, timeout=50):
@@ -135,7 +171,7 @@ class Pipe:
     @staticmethod
     async def listen(key, dest):
         address = "in/" + dest
-        raw = await task(topic(key, address), timeout=105)
+        raw = await task_label(key, address, timeout=105)
         data = unseal(key, address, raw)
         if not 20 <= len(data) <= 17000:
             raise ValueError("bad header")
@@ -157,7 +193,7 @@ class Pipe:
             plain = bytes(self.out)
         self.out.clear()
         self.tx += 1
-        await task(topic(self.key, address), seal(self.key, address, plain), 18 if self.tx == 0 else 55)
+        await task_label(self.key, address, seal(self.key, address, plain), 18 if self.tx == 0 else 55)
 
     async def finish(self):
         await self.flush()
@@ -168,7 +204,7 @@ class Pipe:
             return
         address = self.sid.hex() + ("/a/" if self.server else "/b/") + str(self.rx)
         self.rx += 1
-        self.data.extend(unseal(self.key, address, await task(topic(self.key, address), timeout=58)))
+        self.data.extend(unseal(self.key, address, await task_label(self.key, address, timeout=58)))
         if not self.data:
             raise ConnectionError("closed")
 

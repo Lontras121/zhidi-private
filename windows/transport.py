@@ -14,6 +14,7 @@ import time
 import winreg
 from pathlib import Path
 
+import bridge
 import iroh
 import invite
 import install
@@ -675,6 +676,11 @@ class Node:
                 self.name = label(msg["name"])
                 self.persist()
                 self.state()
+            elif op == "relay":
+                bridge.set_relay(msg.get("url", ""))
+                if not self.local:
+                    for pid, p in list(self.peers.items()):
+                        self.start_listener(pid, un64(p["key"]))
             elif op == "folder":
                 d = Path(msg["path"])
                 if not d.is_absolute() or not d.is_dir():

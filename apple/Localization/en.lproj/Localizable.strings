@@ -67,3 +67,5 @@
 "部分媒体未能读取，请确认原件在本机。" = "Some media could not be read. Make sure the originals are on this device.";
 "无法读取这个文件，请等文件下载完成再重试。" = "Could not read this file. Wait for the download to finish and try again.";
 "移除配对" = "Remove pairing";
+"自定义中继（可选）" = "Custom relay (optional)";
+"留空使用默认公共中继；填写自建地址后若不可达会自动回退。" = "Leave blank for the default public relay. Auto-falls back if unreachable.";

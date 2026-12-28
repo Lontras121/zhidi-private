@@ -60,6 +60,9 @@ fun tr(language: String, key: String): String {
         "know" -> "Got it"
         "send_file_hint" -> "Tap a device or friend to send"
         "app_not_ready" -> "Starting"
+        "custom_relay" -> "Custom relay (optional)"
+        "custom_relay_hint" -> "Leave blank for default public relay; auto-falls back if unreachable."
+        "save_relay" -> "Save relay"
         else -> key
     } else when(key) {
         "app_name" -> "直递"
@@ -115,6 +118,9 @@ fun tr(language: String, key: String): String {
         "know" -> "知道了"
         "send_file_hint" -> "点设备或亲友头像发送"
         "app_not_ready" -> "正在启动"
+        "custom_relay" -> "自定义中继（可选）"
+        "custom_relay_hint" -> "留空使用默认公共中继；填写自建地址后若不可达自动回退。"
+        "save_relay" -> "保存中继地址"
         else -> key
     }
 }

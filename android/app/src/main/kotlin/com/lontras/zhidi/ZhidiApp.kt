@@ -31,6 +31,7 @@ class ZhidiApp: Application(), Events {
     val screen=MutableStateFlow(Screen())
     private val preferences by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
     val language=MutableStateFlow(if (Locale.getDefault().language=="en") "en" else "zh")
+    val customRelay=MutableStateFlow("")
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private lateinit var vault: LocalStore
     private lateinit var engine: Engine
@@ -43,6 +44,9 @@ class ZhidiApp: Application(), Events {
     override fun onCreate() {
         super.onCreate()
         language.value=preferences.getString("language",language.value) ?: "zh"
+        val savedRelay=preferences.getString("relay","") ?: ""
+        customRelay.value=savedRelay
+        setRelay(savedRelay)
         scope.launch {
             try {
                 IrohAndroid.installAndroidContext(this@ZhidiApp)
@@ -61,6 +65,12 @@ class ZhidiApp: Application(), Events {
         language.value=normalized
         preferences.edit().putString("language",normalized).apply()
         screen.update { it.copy(status=localStatus(it.status)) }
+    }
+    fun updateRelay(url:String) {
+        val clean=url.trim()
+        customRelay.value=clean
+        preferences.edit().putString("relay",clean).apply()
+        setRelay(clean)
     }
     private fun ui(zh:String,en:String)=if(language.value=="en") en else zh
     private fun localStatus(message:String)=when {

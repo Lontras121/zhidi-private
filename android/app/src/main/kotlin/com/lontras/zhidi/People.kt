@@ -73,7 +73,7 @@ fun AccountSheet(app:ZhidiApp, account:Contact?, close:()->Unit, invite:()->Unit
             TextButton(onClick={restore=!restore}) { Text(if(restore)tr(language,"new_account") else tr(language,"login_recovery")) }
         } else {
             Text(account.name,fontSize=20.sp,fontWeight=FontWeight.Medium)
-            Text("账号 ID  "+account.id.take(12),color=Muted)
+            Text(tr(language,"account_id")+account.id.take(12),color=Muted)
             Button(onClick=invite,modifier=Modifier.fillMaxWidth()){ Text(tr(language,"invite_or_add")) }
             Text(tr(language,"recovery_note"),color=Muted,fontSize=13.sp)
             TextButton(onClick={show=!show}){ Text(if(show)tr(language,"hide_recovery") else tr(language,"show_recovery")) }

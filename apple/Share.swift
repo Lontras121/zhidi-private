@@ -57,7 +57,8 @@ private struct ShareSheet:View{
                 ToolbarItem(placement:.cancellationAction){Button(delivered ? "完成":"关闭",action:close)}
             }
             .environment(\.locale, zhidiLocale(language))
-        }.tint(.pine).task{
+            .background(Color.ice.ignoresSafeArea())
+        }.tint(.brand).task{
             guard !didStart else{return}
             didStart=true
             Pickup.clean()

@@ -60,14 +60,21 @@ class ZhidiApp: Application(), Events {
         val normalized=if(value=="en") "en" else "zh"
         language.value=normalized
         preferences.edit().putString("language",normalized).apply()
+        screen.update { it.copy(status=localStatus(it.status)) }
     }
     private fun ui(zh:String,en:String)=if(language.value=="en") en else zh
-    private fun localStatus(message:String)=when(message) {
-        "正在启动" -> ui(message,"Starting")
-        "准备就绪" -> ui(message,"Ready")
-        "点设备或亲友头像发送" -> ui(message,"Tap a device or friend to send")
-        "未连接" -> ui(message,"Not connected")
-        "正在连接对方" -> ui(message,"Connecting")
+    private fun localStatus(message:String)=when {
+        message == "正在启动" || message == "Starting" -> ui("正在启动","Starting")
+        message == "准备就绪" || message == "Ready" -> ui("准备就绪","Ready")
+        message == "点设备或亲友头像发送" || message == "Tap a device or friend to send" -> ui("点设备或亲友头像发送","Tap a device or friend to send")
+        message == "未连接" || message == "Not connected" -> ui("未连接","Not connected")
+        message == "正在连接对方" || message == "Connecting" -> ui("正在连接对方","Connecting")
+        message == "账号已就绪" || message == "Account ready" -> ui("账号已就绪","Account ready")
+        message == "等待超时" || message == "Timed out" -> ui("等待超时","Timed out")
+        message == "未完成发送" || message == "Transfer incomplete" -> ui("未完成发送","Transfer incomplete")
+        message == "已取消，可重新发送续传" || message == "Canceled; resend to resume" -> ui("已取消，可重新发送续传","Canceled; resend to resume")
+        message.startsWith("已保存到下载 · ") -> ui(message,"Saved to Downloads · "+message.removePrefix("已保存到下载 · "))
+        message == "接收中断，重新发送可续传" -> ui(message,"Transfer interrupted; resend to resume")
         else -> message
     }
 
@@ -81,19 +88,20 @@ class ZhidiApp: Application(), Events {
     private fun failure(e: Exception) {
         error(when (e) {
             is IllegalArgumentException -> e.message?.takeIf { msg -> msg.any { it.code in 0x4e00..0x9fff } }
-            is SecurityException -> "原应用的临时读取权限已结束，请重新分享"
-            is TimeoutCancellationException -> "等待超时，请确认另一台设备仍在线"
+            is SecurityException -> ui("原应用的临时读取权限已结束，请重新分享","Temporary file access expired. Please share again.")
+            is TimeoutCancellationException -> ui("等待超时，请确认另一台设备仍在线","Timed out. Make sure the other device is online.")
             else -> null
-        } ?: "操作未完成，请检查文件、网络和对方的连接状态")
+        } ?: ui("操作未完成，请检查文件、网络和对方的连接状态","Action could not be completed. Check the file, network, and other device."))
     }
     override fun progress(name: String, bytes: Long, total: Long, route: String) {
         val now=android.os.SystemClock.elapsedRealtime()
         if (now-last<180 && bytes!=total) return
         last=now
-        screen.update { it.copy(status="$route · $name",progress=bytes.toFloat()/total.coerceAtLeast(1)) }
+        val label = if (language.value=="en") when(route) { "直连" -> "Direct"; "中继" -> "Relay"; "加密转发" -> "Encrypted relay"; else -> route } else route
+        screen.update { it.copy(status="$label · $name",progress=bytes.toFloat()/total.coerceAtLeast(1)) }
     }
     override fun paired(peer: Peer) {
-        screen.update { it.copy(paired=it.paired+1,status="已添加 · ${peer.displayName}",invitation=null,error=null) }
+        screen.update { it.copy(paired=it.paired+1,status=ui("已添加 · ${peer.displayName}","Added · ${peer.displayName}"),invitation=null,error=null) }
     }
     override suspend fun approve(contact: Contact,file: String?,size: Long): Boolean {
         if (!visible) return false
@@ -161,7 +169,7 @@ class ZhidiApp: Application(), Events {
     fun send(to:Peer) {
         val batch=screen.value.items
         if (screen.value.sending || batch.isEmpty()) return
-        screen.update { it.copy(sending=true,error=null,status="正在连接 · ${to.displayName}") }
+        screen.update { it.copy(sending=true,error=null,status=ui("正在连接 · ${to.displayName}","Connecting · ${to.displayName}")) }
         val service=Intent(this,TransferService::class.java)
         runCatching { startForegroundService(service) }
         sending=scope.launch {
@@ -170,7 +178,7 @@ class ZhidiApp: Application(), Events {
                     engine.send(to,item)
                     screen.update { it.copy(items=it.items.drop(1)) }
                 }
-                status("已送达 · ${to.displayName}")
+                status(ui("已送达 · ${to.displayName}","Delivered · ${to.displayName}"))
             } catch (e:TimeoutCancellationException) { failure(e);status("等待超时") }
               catch (e:CancellationException) { status("已取消，可重新发送续传") }
               catch (e:Exception) { failure(e);status("未完成发送") }

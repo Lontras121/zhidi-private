@@ -14,13 +14,33 @@ import urllib.parse
 
 from Cryptodome.Cipher import AES
 
-RELAY = "https://ppng.io/zd-"
+DEFAULT_RELAY = "https://ppng.io/zd-"
+RELAY = DEFAULT_RELAY
 PAGE = 2 * 1024 * 1024
 MAX_PAGE = PAGE + 524288
 
 
-def topic(key, label):
-    return RELAY + hmac.digest(key, label.encode(), "sha256").hex()
+def _normalize_relay(value):
+    if not value:
+        return DEFAULT_RELAY
+    s = str(value).strip().rstrip("/")
+    parts = urllib.parse.urlsplit(s)
+    if parts.scheme != "https" or not parts.hostname:
+        return DEFAULT_RELAY
+    return s + ("/zd-" if not s.endswith("/zd-") else "")
+
+
+RELAY = _normalize_relay(os.environ.get("ZHIDI_RELAY", ""))
+
+
+def set_relay(value):
+    global RELAY
+    RELAY = _normalize_relay(value)
+    return RELAY
+
+
+def topic(key, label, base=None):
+    return (base or RELAY) + hmac.digest(key, label.encode(), "sha256").hex()
 
 
 def seal(key, label, data):

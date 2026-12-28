@@ -62,7 +62,7 @@ fun Home(app:ZhidiApp, state:Screen) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal=20.dp)) {
                 Row(Modifier.fillMaxWidth().height(68.dp),verticalAlignment=Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.app_icon),null,Modifier.size(33.dp))
-                    Text("直递",fontWeight=FontWeight.SemiBold,fontSize=21.sp,modifier=Modifier.padding(start=9.dp))
+                    Text(tr(language,"app_name"),fontWeight=FontWeight.SemiBold,fontSize=21.sp,modifier=Modifier.padding(start=9.dp))
                     Spacer(Modifier.weight(1f))
                     TextButton(enabled=state.ready,onClick={panel="profile"}) {
                         Text(state.owner?.name ?: tr(language,"my_account"),maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=104.dp))

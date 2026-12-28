@@ -67,12 +67,13 @@ public partial class MainWindow {
         links = new ShellLinks(System.Reflection.Assembly.GetExecutingAssembly().Location,
                                Environment.GetFolderPath(Environment.SpecialFolder.SendTo),
                                Environment.GetFolderPath(Environment.SpecialFolder.Startup));
-        var startup = new System.Windows.Forms.ToolStripMenuItem("登录时启动") { Checked = links.OnLogin };
+        var startup = new System.Windows.Forms.ToolStripMenuItem(L.T("登录时启动", "Start at login")) { Checked = links.OnLogin };
         startup.Click += (s, e) => {
             try { links.SetLogin(!links.OnLogin); }
-            catch (Exception) { MessageBox.Show("无法更改当前账户的启动项。", "直递"); }
+            catch (Exception) { MessageBox.Show(L.T("无法更改当前账户的启动项。", "Could not update startup setting."), L.T("直递", "Zhidi")); }
             startup.Checked = links.OnLogin;
         };
+        trayStartup = startup;
         tray.ContextMenuStrip.Items.Insert(2, startup);
         EnableQuickSend();
         StartUpdateCheck();

@@ -28,6 +28,7 @@ public partial class MainWindow : Window {
     List<string> paths = new List<string>();
     Process worker;
     F.NotifyIcon tray;
+    F.ToolStripItem trayShow, traySettings, trayStartup, trayFolder, trayGuide, trayQuit;
     string inbox = "", nickname = "", invite = "";
     bool quitting = false, busy = false, ready = false;
     bool autoUpdate = true;
@@ -97,16 +98,16 @@ public partial class MainWindow : Window {
         tray = new F.NotifyIcon();
         tray.Icon =
             System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location);
-        tray.Text = "直递 · 双击打开";
+        tray.Text = L.T("直递 · 双击打开", "Zhidi · Double-click to open");
         var menu = new F.ContextMenuStrip();
-        menu.Items.Add("显示直递", null, (s, e) => Restore());
-        menu.Items.Add("设置", null, (s, e) => { Restore(); OpenSettings(); });
-        menu.Items.Add("打开文件夹", null, (s, e) => OpenInbox());
-        menu.Items.Add("安装与使用", null, (s, e) => {
+        trayShow = menu.Items.Add(L.T("显示直递", "Open Zhidi"), null, (s, e) => Restore());
+        traySettings = menu.Items.Add(L.T("设置", "Settings"), null, (s, e) => { Restore(); OpenSettings(); });
+        trayFolder = menu.Items.Add(L.T("打开文件夹", "Open downloads folder"), null, (s, e) => OpenInbox());
+        trayGuide = menu.Items.Add(L.T("安装与使用", "Setup guide"), null, (s, e) => {
             string guide = Path.Combine(Root, "安装与使用.html");
             if (File.Exists(guide)) Process.Start(guide);
         });
-        menu.Items.Add("退出直递", null, (s, e) => {
+        trayQuit = menu.Items.Add(L.T("退出直递", "Quit Zhidi"), null, (s, e) => {
             quitting = true;
             Close();
         });
@@ -127,6 +128,17 @@ public partial class MainWindow : Window {
             Stop();
         };
         Start();
+    }
+
+    void UpdateTrayLanguage() {
+        if (tray == null) return;
+        tray.Text = L.T("直递 · 双击打开", "Zhidi · Double-click to open");
+        if (trayShow != null) trayShow.Text = L.T("显示直递", "Open Zhidi");
+        if (traySettings != null) traySettings.Text = L.T("设置", "Settings");
+        if (trayStartup != null) trayStartup.Text = L.T("登录时启动", "Start at login");
+        if (trayFolder != null) trayFolder.Text = L.T("打开文件夹", "Open downloads folder");
+        if (trayGuide != null) trayGuide.Text = L.T("安装与使用", "Setup guide");
+        if (trayQuit != null) trayQuit.Text = L.T("退出直递", "Quit Zhidi");
     }
 
     void StartUpdateCheck() {
@@ -261,9 +273,18 @@ public partial class MainWindow : Window {
         case "code":
             if (pairing != null && shortCode != null) shortCode.Text = TextValue(e, "code");
             break;
+        case "recovery":
+            ShowRecovery(TextValue(e, "value"));
+            break;
+        case "request":
+            HandleRequest(e);
+            break;
+        case "dismissRequest":
+            DismissRequest(TextValue(e, "request"));
+            break;
         case "paired":
             if (pairing != null) pairing.Close();
-            message.Text = "已配对  ·  " + TextValue(e, "name");
+            message.Text = L.T("已配对  ·  ", "Paired  ·  ") + TextValue(e, "name");
             bar.Value = 0;
             mode.Text = "";
             break;
@@ -347,17 +368,18 @@ public partial class MainWindow : Window {
         }
     }
     void RefreshSelection() {
-        summary.Text = paths.Count == 0   ? "拖入要发送的文件"
+        summary.Text = paths.Count == 0   ? L.T("拖入要发送的文件", "Drop files to send")
                        : paths.Count == 1 ? Path.GetFileName(paths[0])
-                                          : "已选择 " + paths.Count + " 个文件";
+                                          : L.T("已选择 " + paths.Count + " 个文件", paths.Count + " files selected");
         summary.ToolTip = paths.Count == 0 ? null : String.Join("\n", paths.Take(10));
-        dropMessage.Text = paths.Count == 0 ? "也可以从资源管理器复制后按 Ctrl + V"
-                           : busy           ? "正在发送，可收起到托盘"
-                                            : "选择接收设备";
+        dropMessage.Text = paths.Count == 0 ? L.T("也可以从资源管理器复制后按 Ctrl + V", "Or copy files in Explorer and press Ctrl + V")
+                           : busy           ? L.T("正在发送，可收起到托盘", "Sending; you can hide to tray")
+                                            : L.T("选择接收设备", "Choose a target device");
         Part<DockPanel>("Selection").Visibility = paths.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        Part<TextBlock>("SendHint").Text = paths.Count > 0 ? "点击下方设备，发送已选择的文件。" : "将文件拖到设备上，或点设备选取文件。";
+        Part<TextBlock>("SendHint").Text = paths.Count > 0 ? L.T("点击下方设备，发送已选择的文件。", "Click a device below to send selected files.")
+                                                           : L.T("将文件拖到设备上，或点设备选取文件。", "Drag files onto a device, or click a device to choose files.");
         choose.IsEnabled = !busy;
-        reset.Content = busy ? "取消发送" : "清空选择";
+        reset.Content = busy ? L.T("取消发送", "Cancel") : L.T("清空选择", "Clear");
     }
     void Clear() {
         if (busy) {
@@ -369,14 +391,14 @@ public partial class MainWindow : Window {
     }
     void Pick() {
         if (busy) return;
-        var d = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "选择要发送的文件" };
+        var d = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = L.T("选择要发送的文件", "Choose files to send") };
         if (d.ShowDialog(this) == true) Select(d.FileNames);
     }
     void Select(IEnumerable<string> files) {
         if (busy) return;
         paths = files.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         RefreshSelection();
-        if (paths.Count == 0) message.Text = "请拖入文件，文件夹可先打包";
+        if (paths.Count == 0) message.Text = L.T("请拖入文件，文件夹可先打包", "Drop files (zip folders first)");
     }
     void SendTo(string id, string name) {
         if (!ready || busy) return;
@@ -386,7 +408,7 @@ public partial class MainWindow : Window {
         RefreshSelection();
         bar.Visibility = Visibility.Visible;
         bar.IsIndeterminate = true;
-        message.Text = "正在连接 " + name;
+        message.Text = L.T("正在连接 ", "Connecting to ") + name;
         mode.Text = "";
         Post(new { cmd = "send", id = id, paths = paths.ToArray() });
     }

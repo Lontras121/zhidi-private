@@ -17,6 +17,9 @@ public partial class MainWindow {
     Grid home;
     TextBlock keyLabel, keyHint;
     readonly HashSet<string> computers = new HashSet<string>();
+    readonly Dictionary<string, string> peerPlatforms = new Dictionary<string, string>();
+    readonly Dictionary<string, string> peerContacts = new Dictionary<string, string>();
+    TextBlock accountLabel;
     T Part<T>(string name) where T : FrameworkElement { return (T)home.FindName(name); }
     static SolidColorBrush Brush(string hex) { return (SolidColorBrush)new BrushConverter().ConvertFrom(hex); }
     static TextBlock LabelText(string s, double size=14, string color=Ink, bool bold=false) {
@@ -69,11 +72,15 @@ public partial class MainWindow {
         mode=Part<TextBlock>("Mode");
         bar=Part<ProgressBar>("Progress");
         devices=Part<WrapPanel>("Devices");
+        accountLabel=Part<TextBlock>("AccountLabel");
         recent=new StackPanel();
-        hint=LabelText("本次还没有收发记录",14,Muted);
+        hint=LabelText(L.T("本次还没有收发记录","No transfers yet"),14,Muted);
         Append(recent,hint,18);
+        Bind("Account",OpenAccount);
         Bind("GetStarted",OpenPair);
+        Bind("WelcomeFriend",OpenFriendEntry);
         Bind("Add",OpenPair);
+        Bind("AddFriend",OpenFriendEntry);
         Bind("Preferences",OpenSettings);
         Bind("Quick",OpenSettings);
         Bind("History",OpenHistory);
@@ -98,30 +105,79 @@ public partial class MainWindow {
         return home;
     }
 
+    void OpenFriendEntry() {
+        if (accountName.Length == 0) OpenAccount();
+        else OpenPair(true);
+    }
+
+    void ApplyLanguage() {
+        Title = L.T("直递", "Zhidi");
+        Part<TextBlock>("AppTitle").Text = L.T("直递", "Zhidi");
+        Part<TextBlock>("InstallLabel").Text = L.T("安装到手机", "Install on phone");
+        Part<Button>("Install").ToolTip = L.T("安装到手机或平板", "Install on phone or tablet");
+        Part<Button>("Account").ToolTip = L.T("账号与亲友", "Account and friends");
+        Part<Button>("History").ToolTip = L.T("本次收发", "Recent transfers");
+        Part<Button>("Preferences").ToolTip = L.T("设置", "Settings");
+        Part<Button>("Dismiss").ToolTip = L.T("收起到托盘", "Hide to tray");
+        Part<TextBlock>("WelcomeTitle").Text = L.T("添加你的第一台设备", "Add your first device");
+        Part<TextBlock>("WelcomeSubtitle").Text = L.T("手机和平板扫码，电脑用短码连接。配对一次，随时互传。",
+                                                      "Scan a QR code on mobile, or use a short code on PC. Pair once, transfer anytime.");
+        Part<TextBlock>("GetStartedLabel").Text = L.T("添加设备", "Add device");
+        Part<TextBlock>("WelcomeFriendLabel").Text = L.T("邀请亲友", "Invite a friend");
+        Part<Button>("AddFriend").Content = L.T("邀请亲友", "Invite a friend");
+        Part<Button>("Add").Content = L.T("＋  添加设备", "+  Add device");
+        Part<TextBlock>("DevicesTitle").Text = L.T("我的设备与亲友", "Devices & friends");
+        Part<TextBlock>("DraggingLabel").Text = L.T("松开以添加文件", "Drop files to add");
+        Part<TextBlock>("FilesLabel").Text = L.T("选取文件", "Choose files");
+        Part<TextBlock>("ReceiveToLabel").Text = L.T("接收至  ", "Save to  ");
+        Part<Button>("FolderPicker").ToolTip = L.T("更改接收位置", "Change folder");
+        accountLabel.Text = accountName.Length > 0 ? accountName : L.T("我的账号", "My account");
+        if (ready) {
+            tag.Text = L.T("可接收", "Ready");
+            tag.ToolTip = nickname + L.T("  ·  优先直连", "  ·  Direct preferred");
+        } else {
+            tag.Text = L.T("正在启动", "Starting");
+        }
+        if (inbox.Length > 0) dest.Text = FolderName(inbox);
+        hint.Text = L.T("本次还没有收发记录", "No transfers yet");
+        RefreshSelection();
+        DrawDevices();
+        UpdateTrayLanguage();
+    }
+
     void LoadDevices(Dict e) {
         nickname=TextValue(e,"name");
-        tag.Text="可接收";
-        tag.ToolTip=nickname+"  ·  优先直连";
+        accountName=TextValue(e,"account");
+        accountId=TextValue(e,"accountId");
+        accountLabel.Text=accountName.Length>0 ? accountName : L.T("我的账号","My account");
+        tag.Text=L.T("可接收","Ready");
+        tag.ToolTip=nickname+L.T("  ·  优先直连","  ·  Direct preferred");
         inbox=TextValue(e,"folder");
         dest.Text=FolderName(inbox);
         dest.ToolTip=inbox;
         installButton.Visibility=IsTrue(e,"hasPackage") ? Visibility.Visible : Visibility.Collapsed;
         peerNames.Clear();
         computers.Clear();
+        peerPlatforms.Clear();
+        peerContacts.Clear();
         foreach (Dict peer in (IEnumerable)e["peers"]) {
             string id=TextValue(peer,"id");
             peerNames[id]=TextValue(peer,"name");
             if (IsTrue(peer,"pc")) computers.Add(id);
+            string plat=TextValue(peer,"platform");
+            if (plat.Length>0) peerPlatforms[id]=plat;
+            string contact=TextValue(peer,"contact");
+            if (contact.Length>0) peerContacts[id]=contact;
         }
         DrawDevices();
         if (links!=null) {
             try { links.Sync(peerNames); links.SyncContextMenu(peerNames); }
-            catch (Exception) { message.Text="右键菜单更新失败，仍可在此窗口发送"; }
+            catch (Exception) { message.Text=L.T("右键菜单更新失败，仍可在此窗口发送","Context menu update failed; you can still send here"); }
         }
     }
     static string FolderName(string path) {
         string leaf=Path.GetFileName(path.TrimEnd('\\'));
-        return leaf=="Downloads" ? "下载" : String.IsNullOrEmpty(leaf) ? path : leaf;
+        return leaf=="Downloads" ? L.T("下载","Downloads") : String.IsNullOrEmpty(leaf) ? path : leaf;
     }
     void DrawDevices() {
         devices.Children.Clear();
@@ -135,17 +191,38 @@ public partial class MainWindow {
             tile.Background=Brushes.Transparent;
             tile.Padding=new Thickness(9,14,9,14);
             var body=new StackPanel {Width=169};
-            string kind=computers.Contains(id) ? "pc" : name.IndexOf("pad",StringComparison.OrdinalIgnoreCase)>=0 ? "tablet" : "phone";
-            body.Children.Add(new Image {Width=134, Height=102, Source=Artwork.Device(kind)});
+            string contactId;
+            bool isFriend=peerContacts.TryGetValue(id, out contactId) && contactId.Length>0;
+            string plat;
+            peerPlatforms.TryGetValue(id, out plat);
+            bool isAndroid=String.Equals(plat,"android",StringComparison.OrdinalIgnoreCase);
+            bool isTablet=String.Equals(plat,"ipados",StringComparison.OrdinalIgnoreCase) || name.IndexOf("pad",StringComparison.OrdinalIgnoreCase)>=0;
+            string kind=computers.Contains(id) ? "pc" : isTablet ? "tablet" : "phone";
+            if (isFriend) {
+                var avatar=new Border {
+                    Width=84, Height=84, CornerRadius=new CornerRadius(42),
+                    Background=Brush("#E1EFFF"), HorizontalAlignment=HorizontalAlignment.Center,
+                    Margin=new Thickness(0,9,0,9)
+                };
+                var initial=LabelText(name.Length>0 ? name.Substring(0,1) : "?", 30, Blue, true);
+                initial.HorizontalAlignment=HorizontalAlignment.Center;
+                avatar.Child=initial;
+                body.Children.Add(avatar);
+            } else {
+                body.Children.Add(new Image {Width=134, Height=102, Source=Artwork.Device(kind)});
+            }
             var title=LabelText(DisplayName(id),15,Ink,true);
             title.TextAlignment=TextAlignment.Center;
             Append(body,title,10);
             bool quick=QuickTarget()==id && shortcut.Enabled;
-            var caption=LabelText(quick ? shortcut.Label+"  快速发送" : kind=="pc" ? "Windows" : kind=="tablet" ? "iPadOS" : "iOS",12,quick ? Blue : Muted);
+            string platLabel=isFriend
+                ? L.T("亲友 · ","Friend · ") + (contactId.Length>8 ? contactId.Substring(0,8) : contactId)
+                : kind=="pc" ? "Windows" : isAndroid ? "Android" : kind=="tablet" ? "iPadOS" : "iOS";
+            var caption=LabelText(quick ? shortcut.Label+L.T("  快速发送","  Quick send") : platLabel,12,quick ? Blue : Muted);
             caption.TextAlignment=TextAlignment.Center;
             Append(body,caption,5);
             tile.Content=body;
-            tile.ToolTip="发给 "+name+" · 右键管理";
+            tile.ToolTip=L.T("发给 ","Send to ")+name+L.T(" · 右键管理"," · Right-click to manage");
             tile.ContextMenu=PeerMenu(id,name);
             tile.AllowDrop=true;
             tile.DragOver+=(s,e)=>{
@@ -169,12 +246,12 @@ public partial class MainWindow {
     }
     ContextMenu PeerMenu(string id,string name) {
         var menu=new ContextMenu();
-        var pin=new MenuItem { Header="设为快速发送目标", IsChecked=id==QuickTarget() };
+        var pin=new MenuItem { Header=L.T("设为快速发送目标","Set as quick-send target"), IsChecked=id==QuickTarget() };
         pin.Click+=(s,e)=>SaveQuick(shortcut,id);
         menu.Items.Add(pin);
-        var forget=new MenuItem {Header="取消配对"};
+        var forget=new MenuItem {Header=L.T("取消配对","Remove pairing")};
         forget.Click+=(s,e)=>{
-            if(MessageBox.Show("取消与「"+name+"」的配对？", "直递",MessageBoxButton.OKCancel)==MessageBoxResult.OK)
+            if(MessageBox.Show(L.T("取消与「"+name+"」的配对？","Remove pairing with \""+name+"\"?"), L.T("直递","Zhidi"),MessageBoxButton.OKCancel)==MessageBoxResult.OK)
                 Post(new {cmd="forget",id=id});
         };
         menu.Items.Add(forget);

@@ -46,10 +46,21 @@ private suspend fun request(url: String, body: ByteArray?): ByteArray = suspendC
     })
 }
 
+private const val DEFAULT_RELAY = "https://ppng.io/zd-"
+@Volatile var relayBase: String = DEFAULT_RELAY
+    private set
+
+fun setRelay(custom: String?) {
+    val s = custom?.trim()?.trimEnd('/').orEmpty()
+    relayBase = if (s.startsWith("https://") && s.length > 8) {
+        if (s.endsWith("/zd-")) s else "$s/zd-"
+    } else DEFAULT_RELAY
+}
+
 // The path is derived from a shared secret; no key or file name is placed in a URL.
 private suspend fun exchange(key: ByteArray, label: String, plain: ByteArray? = null, seconds: Int=55): ByteArray {
     require(key.size==32)
-    val url = "https://ppng.io/zd-"+key.mac(label).hex()
+    val url = relayBase+key.mac(label).hex()
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     val secret = SecretKeySpec(key,"AES")
     val post = plain?.let {

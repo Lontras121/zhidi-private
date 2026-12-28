@@ -7,6 +7,8 @@ import java.util.Locale
 fun tr(language: String, key: String): String {
     val en=language=="en"
     return if(en) when(key) {
+        "app_name" -> "Zhidi"
+        "account_id" -> "Account ID  "
         "my_account" -> "My account"
         "receiving" -> "Receiving"
         "cancel" -> "Cancel"
@@ -60,6 +62,8 @@ fun tr(language: String, key: String): String {
         "app_not_ready" -> "Starting"
         else -> key
     } else when(key) {
+        "app_name" -> "直递"
+        "account_id" -> "账号 ID  "
         "my_account" -> "我的账号"
         "receiving" -> "正在接收"
         "cancel" -> "取消"

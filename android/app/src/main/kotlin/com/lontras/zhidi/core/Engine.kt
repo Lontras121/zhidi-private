@@ -65,6 +65,11 @@ class Engine(private val scope: CoroutineScope, initial: Profile, private val ev
         events.store(next)
         profile = next
     }
+    fun rename(newName: String) {
+        val clean = newName.trim().filterNot(Char::isISOControl).take(24)
+        require(clean.isNotEmpty())
+        save { Profile(it.key, clean, it.account, it.peers) }
+    }
     fun createAccount(name: String, recovery: String) = save {
         require(it.account==null)
         Profile(it.key,it.name,Account.create(name,recovery),it.peers)

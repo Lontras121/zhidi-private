@@ -64,8 +64,8 @@ fun Home(app:ZhidiApp, state:Screen) {
                     Image(painterResource(R.drawable.app_icon),null,Modifier.size(33.dp))
                     Text(tr(language,"app_name"),fontWeight=FontWeight.SemiBold,fontSize=21.sp,modifier=Modifier.padding(start=9.dp))
                     Spacer(Modifier.weight(1f))
-                    TextButton(enabled=state.ready,onClick={panel="profile"}) {
-                        Text(state.owner?.name ?: tr(language,"my_account"),maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.widthIn(max=104.dp))
+                    TextButton(enabled=state.ready,onClick={panel="settings"}) {
+                        Text(tr(language,"settings"),maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                 }
                 if (state.items.isNotEmpty() || state.progress!=null) {
@@ -94,29 +94,23 @@ fun Home(app:ZhidiApp, state:Screen) {
                         Text(tr(language,"add_first"),fontSize=23.sp,fontWeight=FontWeight.Bold)
                         Text(tr(language,"scan_or_code"),color=Muted,fontSize=14.sp,modifier=Modifier.padding(top=8.dp,bottom=18.dp))
                         Button(enabled=state.ready,onClick={panel="own"}) { Text(tr(language,"add_device"),modifier=Modifier.padding(horizontal=12.dp,vertical=3.dp)) }
-                        TextButton(enabled=state.ready,onClick={panel=if(state.owner==null)"profile" else "friend"}) { Text(tr(language,"invite_family")) }
                     } else {
-                        listOf(false,true).forEach { friends ->
-                            Row(Modifier.fillMaxWidth().padding(top=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Text(if(friends)tr(language,"friends") else tr(language,"my_devices"),fontSize=20.sp,fontWeight=FontWeight.SemiBold)
-                                Spacer(Modifier.weight(1f))
-                                TextButton(enabled=state.ready,onClick={panel=if(!friends)"own" else if(state.owner==null)"profile" else "friend"}) {
-                                    Text(if(friends)tr(language,"invite_family") else tr(language,"add_device"))
-                                }
+                        Row(Modifier.fillMaxWidth().padding(top=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text(tr(language,"my_devices"),fontSize=20.sp,fontWeight=FontWeight.SemiBold)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(enabled=state.ready,onClick={panel="own"}) {
+                                Text(tr(language,"add_device"))
                             }
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceEvenly) {
-                                state.peers.filter { (it.contact!=null)==friends }.forEach { p ->
-                                    Column(Modifier.width(132.dp).clip(RoundedCornerShape(20.dp))
-                                        .combinedClickable(enabled=!state.sending,onLongClick={removing=p},onClick={
-                                            if(state.items.isEmpty()) { chosen=p;choose() } else app.send(p)
-                                        }).padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                        if (friends) Box(Modifier.size(66.dp).background(Color(0xFFE1EFFF),CircleShape),contentAlignment=Alignment.Center) {
-                                            Text(p.displayName.take(1),fontSize=24.sp,color=Blue,fontWeight=FontWeight.Medium)
-                                        } else Equipment(Modifier.width(110.dp).height(78.dp),p.platform)
-                                        Text(p.displayName,fontWeight=FontWeight.Medium,fontSize=15.sp,maxLines=1,
-                                            overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=8.dp))
-                                        p.contact?.let { Text("ID "+it.id.take(10),color=Muted,fontSize=11.sp) }
-                                    }
+                        }
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceEvenly) {
+                            state.peers.forEach { p ->
+                                Column(Modifier.width(132.dp).clip(RoundedCornerShape(20.dp))
+                                    .combinedClickable(enabled=!state.sending,onLongClick={removing=p},onClick={
+                                        if(state.items.isEmpty()) { chosen=p;choose() } else app.send(p)
+                                    }).padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                    Equipment(Modifier.width(110.dp).height(78.dp),p.platform)
+                                    Text(p.displayName,fontWeight=FontWeight.Medium,fontSize=15.sp,maxLines=1,
+                                        overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(top=8.dp))
                                 }
                             }
                         }
@@ -137,8 +131,8 @@ fun Home(app:ZhidiApp, state:Screen) {
             }
         }
         when(panel) {
-            "profile" -> AccountSheet(app,state.owner,{panel=""},{panel="friend"})
-            "own","friend" -> InviteSheet(app,state,panel=="friend") { app.dismiss();panel="" }
+            "settings" -> SettingsSheet(app,state.deviceName) { panel="" }
+            "own" -> InviteSheet(app,state,false) { app.dismiss();panel="" }
         }
         removing?.let { p ->
             Confirm(if(language=="en")"Remove ${p.displayName}?" else "移除 ${p.displayName}？",if(language=="en")"Local files stay on this device. Pair again to transfer." else "本地文件仍会保留，再次互传需要重新添加。",tr(language,"remove"),tr(language,"cancel"),

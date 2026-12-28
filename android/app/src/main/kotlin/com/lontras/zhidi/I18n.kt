@@ -63,6 +63,9 @@ fun tr(language: String, key: String): String {
         "custom_relay" -> "Custom relay (optional)"
         "custom_relay_hint" -> "Leave blank for default public relay; auto-falls back if unreachable."
         "save_relay" -> "Save relay"
+        "settings" -> "Settings"
+        "device_name" -> "Device name"
+        "save" -> "Save"
         else -> key
     } else when(key) {
         "app_name" -> "直递"
@@ -121,6 +124,9 @@ fun tr(language: String, key: String): String {
         "custom_relay" -> "自定义中继（可选）"
         "custom_relay_hint" -> "留空使用默认公共中继；填写自建地址后若不可达自动回退。"
         "save_relay" -> "保存中继地址"
+        "settings" -> "设置"
+        "device_name" -> "本机名称"
+        "save" -> "保存"
         else -> key
     }
 }

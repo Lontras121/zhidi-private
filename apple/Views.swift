@@ -27,85 +27,50 @@ private func makeQRImage(_ text: String) -> UIImage? {
     return UIImage(cgImage: cg)
 }
 
-struct AccountPanel: View {
+struct SettingsPanel: View {
     @ObservedObject var session: Session
-    var onInviteFriend: () -> Void
-    @State private var name = ""
-    @State private var recovery = ""
-    @State private var restoreMode = false
-    @State private var showRecovery = false
+    @State private var nameInput = ""
     @AppStorage("zhidi.relay") private var customRelay = ""
-    @AppStorage("zhidi.autoSavePhotos") private var autoSavePhotos = false
+    @AppStorage("zhidi.autoSavePhotos") private var autoSavePhotos = true
+    @AppStorage("zhidi.language") private var language = "system"
     @Environment(\.dismiss) var dismiss
 
     var body: some View {
         NavigationStack {
             Form {
-                if let acc = session.account {
-                    Section {
-                        HStack(spacing: 14) {
-                            Text(String(acc.name.prefix(1)))
-                                .font(.title2.bold())
-                                .foregroundStyle(Color.brand)
-                                .frame(width: 48, height: 48)
-                                .background(Color.sky, in: Circle())
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(acc.name).font(.headline)
-                                Text("ID " + String(acc.id.prefix(12)))
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                            }
-                        }.padding(.vertical, 4)
-                        Button {
-                            dismiss()
-                            onInviteFriend()
-                        } label: {
-                            Label("邀请或添加亲友", systemImage: "person.badge.plus")
+                Section {
+                    HStack {
+                        TextField("本机名称", text: $nameInput)
+                            .submitLabel(.done)
+                            .onSubmit { session.renameDevice(nameInput) }
+                        if nameInput.trimmingCharacters(in: .whitespacesAndNewlines) != session.deviceName &&
+                            !nameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button("保存") { session.renameDevice(nameInput) }
+                                .fontWeight(.semibold)
                         }
                     }
-                    Section {
-                        Button(showRecovery ? "隐藏恢复码" : "查看本人恢复码") {
-                            showRecovery.toggle()
-                        }
-                        if showRecovery {
-                            Text("请私下保存，切勿转发给任何人。").font(.footnote).foregroundStyle(.red)
-                            Text(acc.recoveryCode())
-                                .font(.system(.footnote, design: .monospaced))
-                                .textSelection(.enabled)
-                        }
-                    } footer: {
-                        Text("恢复码能在其他设备恢复账号身份。联系人按设备保存，不随账号同步。")
-                    }
-                } else {
-                    Section {
-                        TextField("昵称", text: $name)
-                        if restoreMode {
-                            SecureField("本人恢复码", text: $recovery)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                        }
-                        Button(restoreMode ? "恢复账号" : "创建账号") {
-                            session.createAccount(name: name, recovery: restoreMode ? recovery : "")
-                            if session.errorText == nil { dismiss() }
-                        }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || (restoreMode && recovery.trimmingCharacters(in: .whitespaces).isEmpty))
-                        Button(restoreMode ? "使用新账号" : "用本人恢复码登录") {
-                            restoreMode.toggle()
-                        }
-                    } header: {
-                        Text("账号用于和亲友互传。自己的设备可以直接配对。")
-                    }
+                } header: {
+                    Text("本机名称")
+                } footer: {
+                    Text("其他设备在列表里看到的名称，可随时修改。")
                 }
-                if let error = session.errorText {
-                    Section { Text(error).foregroundStyle(.red) }
-                }
+
                 Section {
                     Toggle("收到图片/视频自动存入相册", isOn: $autoSavePhotos)
+                    #if !SHARE_EXTENSION
+                    Button {
+                        dismiss()
+                        session.openInboxInFiles()
+                    } label: {
+                        Label("在「文件」中打开收件目录", systemImage: "folder")
+                    }
+                    #endif
                 } header: {
                     Text("收件设置")
                 } footer: {
                     Text("开启后，电脑发来的照片和视频会同时保存到系统相册。")
                 }
+
                 Section {
                     TextField("https://relay.example.com", text: $customRelay)
                         .autocorrectionDisabled()
@@ -116,10 +81,31 @@ struct AccountPanel: View {
                 } footer: {
                     Text("留空使用默认公共中继；填写自建地址后若不可达会自动回退。")
                 }
+
+                Section {
+                    Picker("语言", selection: $language) {
+                        Text("跟随系统").tag("system")
+                        Text("中文").tag("zh")
+                        Text("English").tag("en")
+                    }
+                } header: {
+                    Text("外观与语言")
+                }
             }
-            .navigationTitle("我的账号").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
-            .onDisappear { session.reloadRelay() }
+            .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") {
+                        session.renameDevice(nameInput)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { nameInput = session.deviceName }
+            .onDisappear {
+                session.renameDevice(nameInput)
+                session.reloadRelay()
+            }
         }.tint(.brand)
     }
 }
@@ -248,14 +234,9 @@ private func platformCaption(_ peer: Device, hasQueue: Bool) -> String {
 struct SendingView: View {
     @ObservedObject var session: Session
     @State private var showPair = false
-    @State private var pairFriend = false
-    @State private var showAccount = false
     var preparing = false
     var onPickForPeer: ((Device) -> Void)? = nil
     var finished: () -> Void = {}
-
-    private var ownPeers: [Device] { session.peers.filter { $0.contact == nil } }
-    private var friendPeers: [Device] { session.peers.filter { $0.contact != nil } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -348,17 +329,8 @@ struct SendingView: View {
             HStack {
                 Text("我的设备").font(.headline)
                 Spacer()
-                Menu {
-                    Button {
-                        session.errorText = nil; pairFriend = false; showPair = true
-                    } label: { Label("添加我的设备", systemImage: "laptopcomputer.and.iphone") }
-                    if !session.extensionMode {
-                        Button {
-                            session.errorText = nil
-                            if session.account == nil { showAccount = true }
-                            else { pairFriend = true; showPair = true }
-                        } label: { Label("邀请亲友", systemImage: "person.badge.plus") }
-                    }
+                Button {
+                    session.errorText = nil; showPair = true
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
@@ -371,7 +343,7 @@ struct SendingView: View {
             }
             .padding(.top, 2)
 
-            if ownPeers.isEmpty && friendPeers.isEmpty {
+            if session.peers.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "laptopcomputer.and.iphone")
                         .font(.system(size: 36))
@@ -383,7 +355,7 @@ struct SendingView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Button {
-                        session.errorText = nil; pairFriend = false; showPair = true
+                        session.errorText = nil; showPair = true
                     } label: {
                         Text("添加设备")
                             .font(.subheadline.weight(.semibold))
@@ -401,28 +373,11 @@ struct SendingView: View {
                 .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
             } else {
                 VStack(spacing: 10) {
-                    ForEach(ownPeers) { peer in peerCard(peer) }
-                }
-            }
-
-            if !friendPeers.isEmpty {
-                HStack {
-                    Text("亲友").font(.headline)
-                    Spacer()
-                }
-                .padding(.top, 4)
-                VStack(spacing: 10) {
-                    ForEach(friendPeers) { peer in peerCard(peer) }
+                    ForEach(session.peers) { peer in peerCard(peer) }
                 }
             }
         }
-        .sheet(isPresented: $showPair) { PairPanel(session: session, camera: !session.extensionMode, friend: pairFriend) }
-        .sheet(isPresented: $showAccount) {
-            AccountPanel(session: session) {
-                pairFriend = true
-                showPair = true
-            }
-        }
+        .sheet(isPresented: $showPair) { PairPanel(session: session, camera: !session.extensionMode, friend: false) }
     }
 
     @ViewBuilder

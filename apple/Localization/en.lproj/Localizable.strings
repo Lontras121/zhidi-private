@@ -92,3 +92,9 @@
 "收件设置" = "Receiving";
 "收到图片/视频自动存入相册" = "Auto-save photos & videos";
 "开启后，电脑发来的照片和视频会同时保存到系统相册。" = "Automatically saves received photos and videos to the Photos app.";
+"本机名称" = "Device name";
+"保存" = "Save";
+"其他设备在列表里看到的名称，可随时修改。" = "Shown on other paired devices. You can rename it anytime.";
+"在「文件」中打开收件目录" = "Open inbox folder in Files";
+"外观与语言" = "Language";
+"设置" = "Settings";

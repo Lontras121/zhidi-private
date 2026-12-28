@@ -106,13 +106,11 @@ public partial class MainWindow {
             Console.WriteLine("Explorer: login toggle and unpair cleanup passed");
             L.Set("en");
             b.ApplyLanguage();
-            AssertUI(b.Title == "Zhidi" && b.accountLabel.Text == "My account", "English UI switch");
-            b.Post(new { cmd = "account", name = "Tester" });
-            WaitFor(() => b.accountName == "Tester" && b.accountId.Length == 64 && b.accountLabel.Text == "Tester", "account create");
+            AssertUI(b.Title == "Zhidi", "English UI switch");
             L.Set("zh");
             b.ApplyLanguage();
             AssertUI(b.Title == "直递", "Chinese UI switch");
-            Console.WriteLine("UI: bilingual switch and account creation passed");
+            Console.WriteLine("UI: bilingual switch passed");
             if (Environment.GetEnvironmentVariable("ZHIDI_SCREEN_TEST") == "1") b.CheckScreens();
             return 0;
         } catch (Exception e) {

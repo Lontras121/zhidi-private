@@ -19,7 +19,6 @@ public partial class MainWindow {
     readonly HashSet<string> computers = new HashSet<string>();
     readonly Dictionary<string, string> peerPlatforms = new Dictionary<string, string>();
     readonly Dictionary<string, string> peerContacts = new Dictionary<string, string>();
-    TextBlock accountLabel;
     T Part<T>(string name) where T : FrameworkElement { return (T)home.FindName(name); }
     static SolidColorBrush Brush(string hex) { return (SolidColorBrush)new BrushConverter().ConvertFrom(hex); }
     static TextBlock LabelText(string s, double size=14, string color=Ink, bool bold=false) {
@@ -72,15 +71,11 @@ public partial class MainWindow {
         mode=Part<TextBlock>("Mode");
         bar=Part<ProgressBar>("Progress");
         devices=Part<WrapPanel>("Devices");
-        accountLabel=Part<TextBlock>("AccountLabel");
         recent=new StackPanel();
         hint=LabelText(L.T("本次还没有收发记录","No transfers yet"),14,Muted);
         Append(recent,hint,18);
-        Bind("Account",OpenAccount);
         Bind("GetStarted",OpenPair);
-        Bind("WelcomeFriend",OpenFriendEntry);
         Bind("Add",OpenPair);
-        Bind("AddFriend",OpenFriendEntry);
         Bind("Preferences",OpenSettings);
         Bind("Quick",OpenSettings);
         Bind("History",OpenHistory);
@@ -105,17 +100,11 @@ public partial class MainWindow {
         return home;
     }
 
-    void OpenFriendEntry() {
-        if (accountName.Length == 0) OpenAccount();
-        else OpenPair(true);
-    }
-
     void ApplyLanguage() {
         Title = L.T("直递", "Zhidi");
         Part<TextBlock>("AppTitle").Text = L.T("直递", "Zhidi");
         Part<TextBlock>("InstallLabel").Text = L.T("安装到手机", "Install on phone");
         Part<Button>("Install").ToolTip = L.T("安装到手机或平板", "Install on phone or tablet");
-        Part<Button>("Account").ToolTip = L.T("账号与亲友", "Account and friends");
         Part<Button>("History").ToolTip = L.T("本次收发", "Recent transfers");
         Part<Button>("Preferences").ToolTip = L.T("设置", "Settings");
         Part<Button>("Dismiss").ToolTip = L.T("收起到托盘", "Hide to tray");
@@ -123,15 +112,12 @@ public partial class MainWindow {
         Part<TextBlock>("WelcomeSubtitle").Text = L.T("手机和平板扫码，电脑用短码连接。配对一次，随时互传。",
                                                       "Scan a QR code on mobile, or use a short code on PC. Pair once, transfer anytime.");
         Part<TextBlock>("GetStartedLabel").Text = L.T("添加设备", "Add device");
-        Part<TextBlock>("WelcomeFriendLabel").Text = L.T("邀请亲友", "Invite a friend");
-        Part<Button>("AddFriend").Content = L.T("邀请亲友", "Invite a friend");
         Part<Button>("Add").Content = L.T("＋  添加设备", "+  Add device");
-        Part<TextBlock>("DevicesTitle").Text = L.T("我的设备与亲友", "Devices & friends");
+        Part<TextBlock>("DevicesTitle").Text = L.T("我的设备", "My devices");
         Part<TextBlock>("DraggingLabel").Text = L.T("松开以添加文件", "Drop files to add");
         Part<TextBlock>("FilesLabel").Text = L.T("选取文件", "Choose files");
         Part<TextBlock>("ReceiveToLabel").Text = L.T("接收至  ", "Save to  ");
         Part<Button>("FolderPicker").ToolTip = L.T("更改接收位置", "Change folder");
-        accountLabel.Text = accountName.Length > 0 ? accountName : L.T("我的账号", "My account");
         if (ready) {
             tag.Text = L.T("可接收", "Ready");
             tag.ToolTip = nickname + L.T("  ·  优先直连", "  ·  Direct preferred");
@@ -149,7 +135,6 @@ public partial class MainWindow {
         nickname=TextValue(e,"name");
         accountName=TextValue(e,"account");
         accountId=TextValue(e,"accountId");
-        accountLabel.Text=accountName.Length>0 ? accountName : L.T("我的账号","My account");
         tag.Text=L.T("可接收","Ready");
         tag.ToolTip=nickname+L.T("  ·  优先直连","  ·  Direct preferred");
         inbox=TextValue(e,"folder");

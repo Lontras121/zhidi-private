@@ -31,6 +31,7 @@ final class Session: ObservableObject {
     @Published var peers: [Device] = []
     @Published var queue: [Entry] = []
     @Published var account: Account?
+    @Published var deviceName = "iPhone"
     @Published var status = "正在启动"
     @Published var progress: Double = 0
     @Published var busy = false
@@ -100,7 +101,7 @@ final class Session: ObservableObject {
                 p = Profile(identity: SecretKey.generate().toBytes(), name: model + (extensionMode ? " 分享" : ""), peers: [], account: nil)
                 try Vault.write(p)
             }
-            profile = p; peers = p.peers; account = p.account
+            profile = p; peers = p.peers; account = p.account; deviceName = p.name
             let ep = try await Endpoint.bind(options: EndpointOptions(preset: presetN0(), secretKey: p.identity, alpns: [Channel.alpn]))
             self.ep = ep; ready = true; errorText = nil; status = "选择设备即可发送"
             if !extensionMode {
@@ -126,6 +127,16 @@ final class Session: ObservableObject {
             #endif
             status = "未连接"
         }
+    }
+
+    func renameDevice(_ newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, var p = profile else { return }
+        p.name = String(trimmed.prefix(24))
+        do {
+            try Vault.write(p)
+            profile = p; deviceName = p.name; errorText = nil
+        } catch { fail(error) }
     }
 
     func createAccount(name: String, recovery: String = "") {
@@ -339,7 +350,8 @@ final class Session: ObservableObject {
             defer { inflight.remove(id) }
             let path = try await Transfer.receive(ch, peer: peer, header: header, update: meter())
             #if !SHARE_EXTENSION
-            if UserDefaults.standard.bool(forKey: "zhidi.autoSavePhotos") && isMediaFile(path) {
+            let autoSave = UserDefaults.standard.object(forKey: "zhidi.autoSavePhotos") as? Bool ?? true
+            if autoSave && isMediaFile(path) {
                 saveToPhotos(path, silent: true)
             }
             #endif

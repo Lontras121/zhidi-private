@@ -43,6 +43,40 @@ private fun Sheet(title: String, close: ()->Unit, secure: Boolean=false, closeTe
 }
 
 @Composable
+fun SettingsSheet(app:ZhidiApp, currentName:String, close:()->Unit) {
+    val language by app.language.collectAsState()
+    val savedRelay by app.customRelay.collectAsState()
+    var deviceName by remember(currentName) { mutableStateOf(currentName) }
+    var relayInput by remember(savedRelay) { mutableStateOf(savedRelay) }
+    var languageMenu by remember { mutableStateOf(false) }
+    Sheet(tr(language,"settings"),close,false,tr(language,"close")) {
+        Text(tr(language,"device_name"),fontWeight=FontWeight.Medium)
+        OutlinedTextField(deviceName,{deviceName=it.take(24)},singleLine=true,modifier=Modifier.fillMaxWidth())
+        if (deviceName.trim().isNotEmpty() && deviceName.trim() != currentName) {
+            Button(onClick={app.renameDevice(deviceName)},modifier=Modifier.fillMaxWidth()) { Text(tr(language,"save")) }
+        }
+        HorizontalDivider(Modifier.padding(vertical=4.dp))
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(tr(language,"language"),fontWeight=FontWeight.Medium,modifier=Modifier.weight(1f))
+            Box {
+                TextButton(onClick={languageMenu=true}) { Text(if(language=="en")tr(language,"english") else tr(language,"chinese")) }
+                DropdownMenu(expanded=languageMenu,onDismissRequest={languageMenu=false}) {
+                    DropdownMenuItem(text={Text("中文")},onClick={app.setLanguage("zh");languageMenu=false})
+                    DropdownMenuItem(text={Text("English")},onClick={app.setLanguage("en");languageMenu=false})
+                }
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical=4.dp))
+        Text(tr(language,"custom_relay"),fontWeight=FontWeight.Medium)
+        OutlinedTextField(relayInput,{relayInput=it.take(200)},label={Text("https://relay.example.com")},singleLine=true,modifier=Modifier.fillMaxWidth())
+        Text(tr(language,"custom_relay_hint"),color=Muted,fontSize=12.sp)
+        if (relayInput.trim() != savedRelay) {
+            Button(onClick={app.updateRelay(relayInput)},modifier=Modifier.fillMaxWidth()) { Text(tr(language,"save_relay")) }
+        }
+    }
+}
+
+@Composable
 fun AccountSheet(app:ZhidiApp, account:Contact?, close:()->Unit, invite:()->Unit) {
     val language by app.language.collectAsState()
     val savedRelay by app.customRelay.collectAsState()

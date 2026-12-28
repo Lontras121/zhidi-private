@@ -14,6 +14,7 @@ import java.util.Locale
 data class Question(val contact: Contact, val name: String?, val size: Long)
 data class Screen(
     val ready: Boolean=false,
+    val deviceName: String="",
     val peers: List<Peer> = emptyList(),
     val owner: Contact?=null,
     val items: List<Item> = emptyList(),
@@ -89,7 +90,11 @@ class ZhidiApp: Application(), Events {
     }
 
     private fun showProfile(p: Profile) {
-        screen.update { it.copy(peers=p.peers,owner=p.account?.let { a -> Contact(a.id,a.name) }) }
+        screen.update { it.copy(deviceName=p.name,peers=p.peers,owner=p.account?.let { a -> Contact(a.id,a.name) }) }
+    }
+    fun renameDevice(newName: String) {
+        if (!screen.value.ready) return
+        scope.launch { runCatching { engine.rename(newName) } }
     }
     override fun store(profile: Profile) { vault.store(profile);showProfile(profile) }
     override fun status(message: String) { screen.update { it.copy(status=localStatus(message),progress=null) } }

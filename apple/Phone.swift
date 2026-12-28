@@ -65,8 +65,7 @@ struct Dashboard: View {
     @State private var files = false
     @State private var showPhotos = false
     @State private var choosingFolder = false
-    @State private var showAccount = false
-    @State private var showFriendPair = false
+    @State private var showSettings = false
     @State private var pendingPeer: Device? = nil
     @State private var showPickChoice = false
     @State private var previewItem: PreviewItem? = nil
@@ -258,13 +257,11 @@ struct Dashboard: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         session.errorText = nil
-                        showAccount = true
+                        showSettings = true
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: "person.circle")
-                            if let name = session.account?.name {
-                                Text(name).font(.subheadline).lineLimit(1)
-                            }
+                            Image(systemName: "gearshape")
+                            Text(session.deviceName).font(.subheadline).lineLimit(1)
                         }
                     }.disabled(!session.ready)
                 }
@@ -291,11 +288,8 @@ struct Dashboard: View {
             .sheet(item: $previewItem) { item in
                 QuickLookSheet(url: item.url).ignoresSafeArea()
             }
-            .sheet(isPresented: $showAccount) {
-                AccountPanel(session: session) { showFriendPair = true }
-            }
-            .sheet(isPresented: $showFriendPair) {
-                PairPanel(session: session, camera: true, friend: true)
+            .sheet(isPresented: $showSettings) {
+                SettingsPanel(session: session)
             }
             .alert(
                 session.prompt?.fileName == nil ? "亲友邀请确认" : "收到亲友文件",

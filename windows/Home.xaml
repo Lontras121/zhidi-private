@@ -73,12 +73,6 @@
     <Image x:Name="Logo" Width="34" Height="34" Margin="0,0,10,0"/>
     <TextBlock x:Name="AppTitle" Text="直递" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-      <Button x:Name="Account" ToolTip="账号与亲友" Padding="11,7">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Text="&#xE77B;" Style="{StaticResource Symbol}" FontSize="15" Margin="0,0,5,0" Foreground="#0B71DE"/>
-          <TextBlock x:Name="AccountLabel" Text="我的账号" MaxWidth="96" TextTrimming="CharacterEllipsis"/>
-        </StackPanel>
-      </Button>
       <Button x:Name="Install" ToolTip="安装到手机或平板" Visibility="Collapsed">
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="&#xE8EA;" Style="{StaticResource Symbol}" FontSize="16" Margin="0,0,5,0"/>
@@ -105,25 +99,16 @@
         <TextBlock x:Name="WelcomeTitle" Text="添加你的第一台设备" HorizontalAlignment="Center" FontSize="26" FontWeight="SemiBold"/>
         <TextBlock x:Name="WelcomeSubtitle" Text="手机和平板扫码，电脑用短码连接。配对一次，随时互传。" HorizontalAlignment="Center"
                    Foreground="#676B75" Margin="0,8,0,22" FontSize="14"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-          <Button x:Name="GetStarted" HorizontalAlignment="Center" Style="{StaticResource Primary}" AutomationProperties.Name="添加设备">
-            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Symbol}" FontSize="14" Margin="0,0,7,0"/><TextBlock x:Name="GetStartedLabel" Text="添加设备"/></StackPanel>
-          </Button>
-          <Button x:Name="WelcomeFriend" Margin="10,0,0,0" Background="#EAF2FE" Foreground="#006BDE" Padding="18,11" FontSize="14">
-            <TextBlock x:Name="WelcomeFriendLabel" Text="邀请亲友"/>
-          </Button>
-        </StackPanel>
+        <Button x:Name="GetStarted" HorizontalAlignment="Center" Style="{StaticResource Primary}" AutomationProperties.Name="添加设备">
+          <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Symbol}" FontSize="14" Margin="0,0,7,0"/><TextBlock x:Name="GetStartedLabel" Text="添加设备"/></StackPanel>
+        </Button>
       </StackPanel>
     </Grid>
     <Grid x:Name="Connected" Visibility="Collapsed">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
       <DockPanel Margin="38,24,38,4">
-        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-          <Button x:Name="AddFriend" Content="邀请亲友" Foreground="#0067D9" Background="#F0F4FA"
-                  Padding="14,9" Margin="0,0,8,0" VerticalAlignment="Center"/>
-          <Button x:Name="Add" Content="＋  添加设备" Foreground="#0067D9" Background="#E9F2FF"
-                  Padding="15,9" VerticalAlignment="Center"/>
-        </StackPanel>
+        <Button x:Name="Add" DockPanel.Dock="Right" Content="＋  添加设备" Foreground="#0067D9" Background="#E9F2FF"
+                Padding="15,9" VerticalAlignment="Center"/>
         <StackPanel>
           <TextBlock x:Name="DevicesTitle" Text="我的设备" FontSize="25" FontWeight="SemiBold"/>
           <TextBlock x:Name="SendHint" Foreground="#656C79" Margin="0,6,0,0" Text="将文件拖到设备上，或点设备选取文件。"/>

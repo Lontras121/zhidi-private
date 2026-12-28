@@ -35,6 +35,7 @@ struct AccountPanel: View {
     @State private var restoreMode = false
     @State private var showRecovery = false
     @AppStorage("zhidi.relay") private var customRelay = ""
+    @AppStorage("zhidi.autoSavePhotos") private var autoSavePhotos = false
     @Environment(\.dismiss) var dismiss
 
     var body: some View {
@@ -97,6 +98,13 @@ struct AccountPanel: View {
                 }
                 if let error = session.errorText {
                     Section { Text(error).foregroundStyle(.red) }
+                }
+                Section {
+                    Toggle("收到图片/视频自动存入相册", isOn: $autoSavePhotos)
+                } header: {
+                    Text("收件设置")
+                } footer: {
+                    Text("开启后，电脑发来的照片和视频会同时保存到系统相册。")
                 }
                 Section {
                     TextField("https://relay.example.com", text: $customRelay)

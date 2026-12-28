@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import QuickLook
 import UniformTypeIdentifiers
 import PhotosUI
 import CoreTransferable
@@ -25,6 +26,40 @@ private struct MediaFile: Transferable {
     }
 }
 
+private struct PreviewItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct QuickLookSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+    func makeUIViewController(context: Context) -> UINavigationController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        return UINavigationController(rootViewController: controller)
+    }
+    func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {}
+
+    final class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let url: URL
+        private var accessed = false
+        private let folder: URL?
+        init(url: URL) {
+            self.url = url
+            self.folder = try? Storage.selected()
+            self.accessed = self.folder?.startAccessingSecurityScopedResource() ?? false
+        }
+        deinit {
+            if accessed { folder?.stopAccessingSecurityScopedResource() }
+        }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+            url as NSURL
+        }
+    }
+}
+
 struct Dashboard: View {
     @ObservedObject var session: Session
     @State private var files = false
@@ -34,6 +69,7 @@ struct Dashboard: View {
     @State private var showFriendPair = false
     @State private var pendingPeer: Device? = nil
     @State private var showPickChoice = false
+    @State private var previewItem: PreviewItem? = nil
     @State private var selected: [PhotosPickerItem] = []
     @State private var preparing = false
     @AppStorage("zhidi.language") private var language = "system"
@@ -43,7 +79,6 @@ struct Dashboard: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    // Balanced single-line quick action bar
                     if session.queue.isEmpty {
                         HStack(spacing: 12) {
                             Button {
@@ -86,22 +121,40 @@ struct Dashboard: View {
                         showPickChoice = true
                     })
 
-                    // Clean Inbox card
+                    // Inbox section with 1-tap Open in Files, QuickLook preview, Save to Photos, and Delete
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
+                        HStack(spacing: 10) {
                             Text("收件箱").font(.headline)
                             Spacer()
-                            Menu {
-                                Button("选择文件夹") { choosingFolder = true }
-                                Button("恢复直递默认目录") { session.setInbox(nil) }
+                            Button {
+                                session.openInboxInFiles()
                             } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "folder")
-                                    Text(session.inboxName).lineLimit(1)
-                                    Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.up.forward.app")
+                                    Text("打开文件夹")
                                 }
-                                .font(.subheadline)
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(Color.brand)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.sky, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+
+                            Menu {
+                                Button { session.openInboxInFiles() } label: {
+                                    Label("在「文件」中打开", systemImage: "folder")
+                                }
+                                Button { choosingFolder = true } label: {
+                                    Label("更改接收文件夹", systemImage: "folder.badge.gearshape")
+                                }
+                                Button { session.setInbox(nil) } label: {
+                                    Label("恢复直递默认目录", systemImage: "arrow.uturn.backward")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                                    .font(.title3)
+                                    .foregroundStyle(.secondary)
                             }
                             .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
                                 if case .success(let url) = result { session.setInbox(url) }
@@ -109,36 +162,83 @@ struct Dashboard: View {
                         }
 
                         if session.received.isEmpty {
-                            HStack(spacing: 10) {
-                                Image(systemName: "tray").foregroundStyle(.secondary)
-                                Text("收到的文件会保存在这里，接收时请保持应用打开。")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                            Button {
+                                session.openInboxInFiles()
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "folder").foregroundStyle(Color.brand)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("保存位置：\(session.inboxName)")
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                        Text("点击可直接跳转到系统「文件」App 查看")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(14)
-                            .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
+                            .buttonStyle(.plain)
                         } else {
                             VStack(spacing: 0) {
                                 ForEach(Array(session.received.prefix(30).enumerated()), id: \.element) { idx, url in
-                                    ShareLink(item: url) {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: "doc.fill").foregroundStyle(Color.brand)
-                                            Text(url.lastPathComponent)
-                                                .font(.subheadline)
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                                .truncationMode(.middle)
-                                            Spacer()
+                                    HStack(spacing: 12) {
+                                        Button {
+                                            previewItem = PreviewItem(url: url)
+                                        } label: {
+                                            HStack(spacing: 12) {
+                                                Image(systemName: session.isMediaFile(url) ? "photo.fill" : "doc.fill")
+                                                    .foregroundStyle(Color.brand)
+                                                    .frame(width: 22)
+                                                Text(url.lastPathComponent)
+                                                    .font(.subheadline)
+                                                    .foregroundStyle(.primary)
+                                                    .lineLimit(1)
+                                                    .truncationMode(.middle)
+                                                Spacer()
+                                            }
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        ShareLink(item: url) {
                                             Image(systemName: "square.and.arrow.up")
                                                 .font(.subheadline)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(Color.brand)
+                                                .padding(6)
                                         }
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 12)
+
+                                        Menu {
+                                            Button { previewItem = PreviewItem(url: url) } label: {
+                                                Label("预览", systemImage: "eye")
+                                            }
+                                            Button { session.openInboxInFiles() } label: {
+                                                Label("在「文件」中打开", systemImage: "folder")
+                                            }
+                                            if session.isMediaFile(url) {
+                                                Button { session.saveToPhotos(url) } label: {
+                                                    Label("存入相册", systemImage: "photo.badge.plus")
+                                                }
+                                            }
+                                            Divider()
+                                            Button(role: .destructive) { session.deleteReceived(url) } label: {
+                                                Label("删除文件", systemImage: "trash")
+                                            }
+                                        } label: {
+                                            Image(systemName: "ellipsis")
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .padding(6)
+                                        }
                                     }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
                                     if idx < min(session.received.count, 30) - 1 {
-                                        Divider().padding(.leading, 44)
+                                        Divider().padding(.leading, 48)
                                     }
                                 }
                             }
@@ -187,6 +287,9 @@ struct Dashboard: View {
                 Button("照片和视频") { showPhotos = true }
                 Button("选取文件") { files = true }
                 Button("取消", role: .cancel) { pendingPeer = nil }
+            }
+            .sheet(item: $previewItem) { item in
+                QuickLookSheet(url: item.url).ignoresSafeArea()
             }
             .sheet(isPresented: $showAccount) {
                 AccountPanel(session: session) { showFriendPair = true }

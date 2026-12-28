@@ -82,3 +82,13 @@
 "选择要发送的内容" = "Choose what to send";
 "收到的文件会保存在这里，接收时请保持应用打开。" = "Received files appear here. Keep Zhidi open while receiving.";
 "取消" = "Cancel";
+"打开文件夹" = "Open folder";
+"在「文件」中打开" = "Open in Files";
+"更改接收文件夹" = "Change inbox folder";
+"点击可直接跳转到系统「文件」App 查看" = "Tap to open in the Files app";
+"预览" = "Preview";
+"存入相册" = "Save to Photos";
+"删除文件" = "Delete file";
+"收件设置" = "Receiving";
+"收到图片/视频自动存入相册" = "Auto-save photos & videos";
+"开启后，电脑发来的照片和视频会同时保存到系统相册。" = "Automatically saves received photos and videos to the Photos app.";

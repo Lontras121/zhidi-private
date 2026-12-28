@@ -185,6 +185,9 @@ async def task_base(key, label, base, body=None, timeout=50):
     return await task(url, body, timeout)
 
 
+WINDOW = 3
+
+
 class Pipe:
     via_https = True
 
@@ -198,6 +201,8 @@ class Pipe:
         self.data = bytearray(first)
         self.tx = 0 if self.server else -1
         self.rx = 0
+        self.sending = []
+        self.prefetch = {}
 
     @staticmethod
     async def listen(key, dest, base=None):
@@ -211,42 +216,77 @@ class Pipe:
             raise ValueError("bad header")
         return Pipe(key, dest, data[:16], data[16:], base=base)
 
+    async def _post(self, address, sealed, timeout):
+        if self.base:
+            await task_base(self.key, address, self.base, sealed, timeout)
+        else:
+            await task_label(self.key, address, sealed, timeout)
+
+    async def _get(self, address, timeout):
+        if self.base:
+            raw = await task_base(self.key, address, self.base, timeout=timeout)
+        else:
+            raw = await task_label(self.key, address, timeout=timeout)
+        return unseal(self.key, address, raw)
+
     async def write_all(self, data):
         self.out.extend(data)
-        if len(self.out) >= PAGE:
-            await self.flush()
+        while len(self.out) >= PAGE:
+            chunk = bytes(self.out[:PAGE])
+            del self.out[:PAGE]
+            if self.tx == -1:
+                address = "in/" + self.dest
+                plain = self.sid + chunk
+                self.tx += 1
+                await self._post(address, seal(self.key, address, plain), 18)
+            else:
+                address = self.sid.hex() + ("/b/" if self.server else "/a/") + str(self.tx)
+                self.tx += 1
+                self.sending.append(asyncio.create_task(self._post(address, seal(self.key, address, chunk), 55)))
+                while len(self.sending) >= WINDOW:
+                    await self.sending.pop(0)
 
     async def flush(self):
-        if not self.out:
-            return
-        if self.tx == -1:
-            address = "in/" + self.dest
-            plain = self.sid + bytes(self.out)
-        else:
-            address = self.sid.hex() + ("/b/" if self.server else "/a/") + str(self.tx)
-            plain = bytes(self.out)
-        self.out.clear()
-        self.tx += 1
-        t = 18 if self.tx == 0 else 55
-        if self.base:
-            await task_base(self.key, address, self.base, seal(self.key, address, plain), t)
-        else:
-            await task_label(self.key, address, seal(self.key, address, plain), t)
+        if self.out:
+            chunk = bytes(self.out)
+            self.out.clear()
+            if self.tx == -1:
+                address = "in/" + self.dest
+                plain = self.sid + chunk
+                self.tx += 1
+                await self._post(address, seal(self.key, address, plain), 18)
+            else:
+                address = self.sid.hex() + ("/b/" if self.server else "/a/") + str(self.tx)
+                self.tx += 1
+                self.sending.append(asyncio.create_task(self._post(address, seal(self.key, address, chunk), 55)))
+        while self.sending:
+            await self.sending.pop(0)
 
     async def finish(self):
         await self.flush()
+
+    def _prime_prefetch(self):
+        if self.rx < 1:
+            return
+        for idx in range(self.rx, self.rx + WINDOW):
+            if idx not in self.prefetch:
+                address = self.sid.hex() + ("/a/" if self.server else "/b/") + str(idx)
+                self.prefetch[idx] = asyncio.create_task(self._get(address, 58))
 
     async def fill(self):
         await self.flush()
         if self.data:
             return
-        address = self.sid.hex() + ("/a/" if self.server else "/b/") + str(self.rx)
+        idx = self.rx
         self.rx += 1
-        if self.base:
-            raw = await task_base(self.key, address, self.base, timeout=58)
+        t = self.prefetch.pop(idx, None)
+        self._prime_prefetch()
+        if t is not None:
+            got = await t
         else:
-            raw = await task_label(self.key, address, timeout=58)
-        self.data.extend(unseal(self.key, address, raw))
+            address = self.sid.hex() + ("/a/" if self.server else "/b/") + str(idx)
+            got = await self._get(address, 58)
+        self.data.extend(got)
         if not self.data:
             raise ConnectionError("closed")
 
@@ -272,4 +312,9 @@ class Pipe:
         return self
 
     def close(self, *args):
-        pass
+        for t in self.sending:
+            t.cancel()
+        self.sending.clear()
+        for t in self.prefetch.values():
+            t.cancel()
+        self.prefetch.clear()

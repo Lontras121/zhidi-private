@@ -2,8 +2,8 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("直递")]
 [assembly: AssemblyProduct("直递")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace Zhidi {
 public partial class MainWindow {

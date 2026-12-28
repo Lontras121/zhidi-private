@@ -1,8 +1,12 @@
 import Foundation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import IrohLib
 import CryptoKit
+#if !SHARE_EXTENSION
+import Photos
+#endif
 
 struct PendingPrompt: Identifiable {
     let id = UUID()
@@ -227,11 +231,21 @@ final class Session: ObservableObject {
     }
 
     func reloadFiles() {
-        if UserDefaults.standard.data(forKey: Storage.inboxKey) != nil {
-            inboxName = (try? Storage.selected())?.lastPathComponent ?? "请重新选择"
-            received = []
+        if let selected = try? Storage.selected() {
+            inboxName = selected.lastPathComponent
+            let accessed = selected.startAccessingSecurityScopedResource()
+            defer { if accessed { selected.stopAccessingSecurityScopedResource() } }
+            if let fs = try? Storage.manager.contentsOfDirectory(at: selected, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles) {
+                received = fs.filter { !$0.hasDirectoryPath }.sorted {
+                    ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
+                    ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
+                }
+            } else {
+                received = []
+            }
             return
         }
+        inboxName = "直递"
         if let d = try? Storage.destination(), let fs = try? Storage.manager.contentsOfDirectory(at: d, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles) {
             received = fs.filter { !$0.hasDirectoryPath }.sorted {
                 ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
@@ -239,6 +253,62 @@ final class Session: ObservableObject {
             }
         }
     }
+
+    func isMediaFile(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) || type.conforms(to: .movie)
+    }
+
+    func deleteReceived(_ url: URL) {
+        let selected = try? Storage.selected()
+        let accessed = selected?.startAccessingSecurityScopedResource() ?? false
+        defer { if accessed { selected?.stopAccessingSecurityScopedResource() } }
+        do {
+            try Storage.manager.removeItem(at: url)
+            reloadFiles()
+        } catch {
+            errorText = "无法删除文件"
+        }
+    }
+
+    #if !SHARE_EXTENSION
+    func openInboxInFiles() {
+        guard let folder = (try? Storage.selected()) ?? (try? Storage.destination()) else { return }
+        let fileStr = folder.absoluteString
+        let targetStr = fileStr.hasPrefix("file://") ? "shareddocuments://" + fileStr.dropFirst(7) : fileStr
+        if let url = URL(string: targetStr) {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    func saveToPhotos(_ url: URL, silent: Bool = false) {
+        guard let type = UTType(filenameExtension: url.pathExtension),
+              type.conforms(to: .image) || type.conforms(to: .movie) else { return }
+        let isVideo = type.conforms(to: .movie)
+        let selected = try? Storage.selected()
+        Task {
+            let auth = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard auth == .authorized || auth == .limited else {
+                if !silent { errorText = "请在系统设置中允许直递添加照片" }
+                return
+            }
+            let accessed = selected?.startAccessingSecurityScopedResource() ?? false
+            defer { if accessed { selected?.stopAccessingSecurityScopedResource() } }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    if isVideo {
+                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+                    } else {
+                        PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url)
+                    }
+                }
+                if !silent { completedNotice = "已存入相册 · " + url.lastPathComponent }
+            } catch {
+                if !silent { errorText = "存入相册失败" }
+            }
+        }
+    }
+    #endif
 
     private func handleChannel(_ ch: Channel, remoteId: String?) async {
         defer { ch.close() }
@@ -262,6 +332,11 @@ final class Session: ObservableObject {
             guard inflight.insert(id).inserted else { throw Problem("正在接收同名文件") }
             defer { inflight.remove(id) }
             let path = try await Transfer.receive(ch, peer: peer, header: header, update: meter())
+            #if !SHARE_EXTENSION
+            if UserDefaults.standard.bool(forKey: "zhidi.autoSavePhotos") && isMediaFile(path) {
+                saveToPhotos(path, silent: true)
+            }
+            #endif
             reloadFiles(); progress = 0; status = "已保存 · " + path.lastPathComponent; completedNotice = "已保存 · " + path.lastPathComponent
         } catch {
             try? await ch.packet(["error": error.localizedDescription])

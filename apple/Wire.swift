@@ -217,6 +217,9 @@ final class Bridge {
     private var outgoing = Data()
     private var buffered = Data()
     private var position = 0
+    private var sendTasks: [Task<Void, Error>] = []
+    private var prefetchTasks: [Int: Task<Data, Error>] = [:]
+    private static let window = 3
 
     init(key: Data, dest: String, incoming: Data? = nil, base: String? = nil) throws {
         guard key.count == 32 else { throw Problem("需要重新配对") }
@@ -289,27 +292,86 @@ final class Bridge {
     }
     func write(_ data: Data) async throws {
         outgoing.append(data)
-        if outgoing.count >= 2_097_152 { try await flush() }
+        while outgoing.count >= 2_097_152 {
+            let chunk = Data(outgoing.prefix(2_097_152))
+            outgoing.removeFirst(2_097_152)
+            if tx < 0 {
+                let label = "in/" + dest
+                let payload = sid + chunk
+                tx += 1
+                _ = try await Self.exchange(key: material, label: label, body: payload, timeout: 22, preferred: preferredBase)
+            } else {
+                let label = sid.hex + (server ? "/b/" : "/a/") + String(tx)
+                tx += 1
+                let k = material; let pref = preferredBase
+                sendTasks.append(Task {
+                    _ = try await Self.exchange(key: k, label: label, body: chunk, timeout: 55, preferred: pref)
+                })
+                while sendTasks.count >= Self.window {
+                    let oldest = sendTasks.removeFirst()
+                    try await oldest.value
+                }
+            }
+        }
     }
     func flush() async throws {
-        if outgoing.isEmpty { return }
-        let label = tx < 0 ? "in/" + dest : sid.hex + (server ? "/b/" : "/a/") + String(tx)
-        let payload = tx < 0 ? sid + outgoing : outgoing
-        outgoing = Data(); tx += 1
-        _ = try await Self.exchange(key: material, label: label, body: payload, timeout: tx == 0 ? 22 : 55, preferred: preferredBase)
+        if !outgoing.isEmpty {
+            let chunk = outgoing
+            outgoing = Data()
+            if tx < 0 {
+                let label = "in/" + dest
+                let payload = sid + chunk
+                tx += 1
+                _ = try await Self.exchange(key: material, label: label, body: payload, timeout: 22, preferred: preferredBase)
+            } else {
+                let label = sid.hex + (server ? "/b/" : "/a/") + String(tx)
+                tx += 1
+                let k = material; let pref = preferredBase
+                sendTasks.append(Task {
+                    _ = try await Self.exchange(key: k, label: label, body: chunk, timeout: 55, preferred: pref)
+                })
+            }
+        }
+        while !sendTasks.isEmpty {
+            let t = sendTasks.removeFirst()
+            try await t.value
+        }
+    }
+    private func primePrefetch() {
+        guard rx >= 1 else { return }
+        for idx in rx..<(rx + Self.window) where prefetchTasks[idx] == nil {
+            let label = sid.hex + (server ? "/a/" : "/b/") + String(idx)
+            let k = material; let pref = preferredBase
+            prefetchTasks[idx] = Task {
+                try await Self.exchange(key: k, label: label, body: nil, timeout: 60, preferred: pref)
+            }
+        }
     }
     func read(_ n: Int) async throws -> Data {
         try await flush()
         if position == buffered.count {
-            let label = sid.hex + (server ? "/a/" : "/b/") + String(rx)
+            let idx = rx
             rx += 1
-            buffered = try await Self.exchange(key: material, label: label, body: nil, timeout: 60, preferred: preferredBase)
+            let task = prefetchTasks.removeValue(forKey: idx)
+            primePrefetch()
+            if let task {
+                buffered = try await task.value
+            } else {
+                let label = sid.hex + (server ? "/a/" : "/b/") + String(idx)
+                buffered = try await Self.exchange(key: material, label: label, body: nil, timeout: 60, preferred: preferredBase)
+            }
             position = 0
             guard !buffered.isEmpty else { throw Problem("连接中断") }
         }
         let end = min(position + n, buffered.count)
         defer { position = end }
         return buffered.subdata(in: position..<end)
+    }
+    func close() {
+        for t in sendTasks { t.cancel() }
+        sendTasks.removeAll()
+        for t in prefetchTasks.values { t.cancel() }
+        prefetchTasks.removeAll()
     }
 }
 
@@ -379,5 +441,8 @@ final class Channel {
     func waitStopped() async {
         if let bi { _ = try? await timed(8) { try await bi.send().stopped() } }
     }
-    func close() { try? conn?.close(errorCode: 0, reason: Data()) }
+    func close() {
+        try? conn?.close(errorCode: 0, reason: Data())
+        bridge?.close()
+    }
 }

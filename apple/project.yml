@@ -18,8 +18,8 @@ settings:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.5"
     TARGETED_DEVICE_FAMILY: "1,2"
-    CURRENT_PROJECT_VERSION: "5"
-    MARKETING_VERSION: "1.4"
+    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "1.5"
     CODE_SIGN_STYLE: Automatic
     SWIFT_STRICT_CONCURRENCY: minimal
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -68,6 +68,7 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         NSCameraUsageDescription: 扫描电脑上的配对码。
         NSLocalNetworkUsageDescription: 与你配对的电脑直接互传文件。
+        NSPhotoLibraryAddUsageDescription: 保存从电脑接收的图片和视频到相册。
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         CFBundleDocumentTypes:
